@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does Muon pick its directions?</title>
+<style>
+*{box-sizing:border-box}
+:root{
+ --paper:#fff;--surface:#FFFEFB;--ink:#393631;--muted:#6a655e;
+ --blue:#376F9B;--green:#327958;--red:#A35933;
+ --plot-blue:#81B2D7;--plot-green:#77BFA1;--plot-red:#EBA47D;
+ --line:#ded8cd;--grid:#ede9df;--axis:#bbb4a8;--guide:#9e9689
+}
+body{margin:0;background:var(--paper);color:var(--ink);font:19px/1.58 Georgia,serif}
+main{max-width:960px;margin:auto;padding:36px 24px 80px}
+.row,.controls,.matrices{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+small,button,label,figcaption,summary,.tag,.legend,footer,.caption{font:500 14px/1.5 system-ui,sans-serif}
+footer{padding-bottom:15px}
+a{color:var(--green);text-underline-offset:4px}
+article{max-width:680px;margin:auto}
+h1,h2,h3{line-height:1.2;letter-spacing:-.025em;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,44px);margin:22px 0 28px}
+h2,h3{font-size:28px;margin:40px 0 14px}
+.tag{color:var(--muted);font-weight:600}
+p{margin:16px 0}
+figure{margin:26px 0;background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:22px}
+.lab,.mix{display:grid;gap:24px;align-items:center}
+.mix{grid-template-columns:1.45fr 1fr}
+.mix label{font-size:16px}
+.mix .math{margin:4px 0 20px}
+.factor{display:inline-block;vertical-align:middle;text-align:center}
+.factor small{display:block;margin-top:6px}
+.formula{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.lab{grid-template-columns:1.35fr 1fr}
+svg{display:block;width:100%;overflow:visible}
+.controls{border-top:1px solid var(--line);padding-top:18px;margin-top:12px}
+label{display:block;flex:1;min-width:110px;font-weight:600}
+output{float:right;font-variant-numeric:tabular-nums}
+input[type=range]{
+ --accent:var(--plot-green);
+ appearance:none;-webkit-appearance:none;cursor:pointer;width:100%;height:24px;margin:4px 0;
+ background:linear-gradient(to right,var(--accent) var(--fill),#e8e5de var(--fill)) center/100% 5px no-repeat;
+ border-radius:5px
+}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:var(--accent)}
+input[type=range]::-moz-range-thumb{width:15px;height:15px;border:0;border-radius:50%;background:var(--accent)}
+input[type=range]::-moz-range-track{background:transparent}
+input[type=range]:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(forced-colors:active){input[type=range]{appearance:auto;background:none}}
+button{border:1px solid var(--axis);border-radius:6px;background:var(--surface);color:var(--ink);padding:7px 12px;cursor:pointer}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+button:hover{background:color-mix(in srgb,var(--plot-green) 15%,var(--surface))}
+.blue{color:var(--blue)}.red{color:var(--red)}.green{color:var(--green)}
+.math{
+ --blue:color-mix(in srgb,var(--plot-blue) 80%,var(--ink));
+ --red:color-mix(in srgb,var(--plot-red) 80%,var(--ink));
+ --green:color-mix(in srgb,var(--plot-green) 80%,var(--ink));
+}
+figcaption,.caption,footer{color:var(--muted)}figcaption{margin-top:15px}
+.math{font:23px/1.7 'Times New Roman',serif;text-align:center;margin:18px 0}
+.matrix{display:inline-grid;grid-template-columns:repeat(2,auto);gap:2px 14px;vertical-align:middle;padding:3px 10px;position:relative;line-height:1.25;font-variant-numeric:tabular-nums}
+.matrix:before,.matrix:after{content:'';position:absolute;top:0;bottom:0;width:5px;border:1.5px solid}
+.matrix:before{left:0;border-right:none}.matrix:after{right:0;border-left:none}
+.col{grid-template-columns:auto}
+.column-example{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;margin:32px 0 48px}
+.column-example .matrix{position:relative;min-height:76px;align-items:center}
+.column-example .matrix::after{pointer-events:none}
+.column-example .vectors{gap:20px;padding-inline:15px}
+.vectors b{display:grid;justify-items:center;line-height:1.1;gap:3px}
+.vectors b::before,.vectors b::after{content:"";height:15px;border-left:1.5px solid currentColor}
+.column-example .note{position:absolute;top:calc(100% + 5px);left:50%;transform:translateX(-50%);white-space:nowrap;font:500 13px/1.3 system-ui,sans-serif;color:var(--muted)}
+@media(max-width:480px){.column-example{gap:10px;font-size:clamp(17px,5vw,20px)}.column-example .vectors{gap:12px;padding-inline:10px}.column-example .note{font-size:11px}}
+.matrices{justify-content:space-evenly;font-size:20px}
+.matrices>span{white-space:nowrap}
+.matrix [data-column]{position:relative}
+.matrix [data-column]::after{content:attr(data-column);position:absolute;bottom:calc(100% + 7px);left:0;width:100%;font-weight:bold}
+#mat{padding-top:24px;padding-bottom:26px;row-gap:40px}
+.muon-output{position:relative}
+.muon-output small{position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);color:var(--green);font-weight:650}
+.highlight{padding:12px 0;border-block:1px solid var(--line)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;font-weight:600}
+#a,#b,#d{--accent:var(--plot-red)}
+.lab label{margin:12px 0}
+#score{font-size:25px}
+summary{cursor:pointer;font-weight:650;color:var(--green)}
+details,footer{margin-top:36px;border-top:1px solid var(--line);padding:20px 0}
+s{text-decoration-color:var(--plot-red);text-decoration-thickness:2px}
+@media(max-width:680px){
+main{padding:22px 15px 48px}body{font-size:18px}figure{padding:14px}
+.mix,.lab{grid-template-columns:1fr;gap:12px}
+.formula{gap:6px}.formula .matrix{gap:2px 8px;padding:3px 6px}
+.math{font-size:20px}.matrices{font-size:18px;gap:12px}
+
+}
+.product{font-size:min(1em,4.25vw);white-space:nowrap}
+.claim{border-left:3px solid var(--plot-green);padding-left:18px;margin:24px 0}
+.derivation{display:grid;grid-template-columns:auto auto auto;justify-content:center;gap:1px .35em;text-align:left;font-size:clamp(16px,4.7vw,22px)}
+.derivation>span:nth-child(3n+1){text-align:right}
+.derivation>span:nth-child(3n+2){text-align:center}
+.proof .math{font-variant-numeric:lining-nums}
+@media(max-width:480px){.proof .math{font-size:clamp(16px,4.7vw,20px)}.claim{padding-left:10px}}
+</style>
+<main>
+<article>
+<h1>How does Muon pick its directions?</h1>
+<p>Say I have two gradient columns, (2, 1) and (1, 2). If I do Muon’s orthogonalization step exactly, I get (1, 0) and (0, 1).</p>
+<p>I can see why these two work. They’re perpendicular and both have length one. But if I rotate them together by 30°, they’re still perpendicular and still have length one. Why did Muon pick the first pair?</p>
+</article>
+<section id="columns">
+<article>
+<h2>What does a column do?</h2>
+<p>Take a linear layer y = Wx. For a fixed input x, changing W by ΔW changes the output by Δy = ΔW x. I’ll use the gradient G as a trial change and leave out the minus sign and learning rate for now.</p>
+<p>I find it easier to look at G one column at a time. I think of each column <b>gᵢ</b> as a feature vector. The corresponding input xᵢ is a scalar that tells me how much of that vector to add.</p>
+<div class="math column-example">
+<span>Δy =</span>
+<span class="matrix vectors"><b class="blue">g₁</b><b class="red">g₂</b><span class="note">column vectors</span></span>
+<span class="matrix col"><span class="blue">x₁</span><span class="red">x₂</span><span class="note">scalars</span></span>
+<span>= <span class="blue">x₁<b>g₁</b></span> + <span class="red">x₂<b>g₂</b></span></span>
+</div>
+<p>For example, if x₁ = ½, I get half of (2, 1), or (1, ½), from the first column alone.</p>
+<div class="math formula">
+<span>Gx =</span>
+<span class="matrix"><span class="blue">2</span><span class="red">1</span><span class="blue">1</span><span class="red">2</span></span>
+<span class="matrix col"><span class="blue">x₁</span><span class="red">x₂</span></span>
+<span>=</span>
+<span class="blue">x₁ <span class="matrix col"><span>2</span><span>1</span></span></span>
+<span>+</span>
+<span class="red">x₂ <span class="matrix col"><span>1</span><span>2</span></span></span>
+</div>
+</article>
+<figure>
+<div class="mix">
+<svg id="raw" viewBox="0 0 490 490" role="img" aria-label="Original column vectors, their scaled arrows and the sum"></svg>
+<div>
+<label class="blue">x₁ scales g₁ <output id="xv"></output><input type="range" id="x" min="0" max="1.5" step=".05" value=".5" style="--accent:var(--plot-blue)"></label>
+<div class="math blue" id="term1"></div>
+<label class="red">x₂ scales g₂ <output id="yv"></output><input type="range" id="y" min="0" max="1.5" step=".05" value="0.5" style="--accent:var(--plot-red)"></label>
+<div class="math red" id="term2"></div>
+<div class="highlight math" id="gx"></div>
+</div></div>
+<figcaption>The pale arrows are the original columns. The solid colored arrows show their scaled copies. Follow the dashed lines to the sum Δy.</figcaption>
+</figure>
+<article>
+<p>Muon’s idea is to replace g₁ and g₂ in the weight update with a new pair of vectors, m₁ and m₂. Each input still scales its own vector, so the change in output becomes</p>
+<div class="math">Δy = x₁<b>m₁</b> + x₂<b>m₂</b>.</div>
+<p>Muon looks for a pair with two properties.</p>
+<ol>
+<li>The vectors are orthogonal to each other, so m₁ · m₂ = 0.</li>
+<li>Each vector has length one, so ‖m₁‖ = ‖m₂‖ = 1.</li>
+</ol>
+<p>In our 2D example, the chosen pair forms a matrix Q that simply rotates x without stretching or shrinking it. But many rotations satisfy both conditions. Which one does Muon choose?</p>
+</article>
+</section>
+<section id="polar">
+<article>
+<h2>How do I get Q from G?</h2>
+<p>Every real matrix G can be written as a product of two matrices, Q and P. This is called the <strong>polar decomposition</strong>.</p>
+<div class="math">G = <span class="green">Q</span><span class="red">P</span> &nbsp; &nbsp; Gx = <span class="green">Q</span>(<span class="red">P</span>x)</div>
+<p>In the examples here, P stretches or shrinks x along two perpendicular axes, then Q rotates the result. P is symmetric and positive definite. The columns of Q are perpendicular unit vectors.</p>
+<div class="math"><span class="green">QᵀQ = I</span> &nbsp; &nbsp; <span class="red">Pᵀ = P</span></div>
+<p>I know G and want Q. It turns out P is easier to find. If I multiply G by its transpose on the left, the rotation cancels out.</p>
+<div class="math">GᵀG = (QP)ᵀ(QP) = Pᵀ<span class="green">QᵀQ</span>P<br>= PᵀP = P²</div>
+<p>So I can take the positive matrix square root to get P, then undo the stretch.</p>
+<div class="math">P = (GᵀG)<sup>½</sup><br>Q = GP⁻¹ = G(GᵀG)<sup>−½</sup></div>
+<p>Now look at the matrix we started with. It’s already symmetric and positive definite. So P is the whole matrix G, and Q is just the identity!</p>
+<div class="math formula"><span>Qx =</span><span>x₁ <span class="matrix col"><span>1</span><span>0</span></span></span><span>+</span><span>x₂ <span class="matrix col"><span>0</span><span>1</span></span></span><span>= <span class="matrix col"><span>x₁</span><span>x₂</span></span></span></div>
+<p>For x₁ = 1 and x₂ = 0, G gives (2, 1). With Q I get (1, 0). Each input still scales its own column, only now the two directions are perpendicular.</p>
+<p>That explains how to get Q. I still don’t know what’s wrong with my 30° rotation.</p>
+</article>
+</section>
+<section id="closest">
+<article>
+<h2>Which pair moves the least?</h2>
+<div class="math formula">
+<span class="red">G = [ <b>g₁</b> &nbsp; <b>g₂</b> ]</span><span>=</span>
+<span class="factor green"><span class="matrix"><span>cos φ</span><span>−sin φ</span><span>sin φ</span><span>cos φ</span></span><small>Q · Muon output</small></span>
+<span>×</span>
+<span class="factor"><span class="matrix"><span>a</span><span>b</span><span>b</span><span>d</span></span><small>P · stretch</small></span>
+</div>
+<p>To play with this, I worked backwards. I picked a rotation φ and a stretch P, then multiplied them to get the two columns of G, <b class="red">g₁ and g₂</b>.</p>
+<div class="math formula"><span><b class="red">g₁</b> = Q <span class="matrix col"><span>a</span><span>b</span></span></span> &nbsp; <span><b class="red">g₂</b> = Q <span class="matrix col"><span>b</span><span>d</span></span></span></div>
+<p>The green arrows q₁ and q₂ are Muon’s output. One way to compare them with the original arrows is to measure the distance from each green tip to its corresponding tip in G, square the two distances and add them.</p>
+<div class="math">‖<span class="green">q₁</span> − <span class="red">g₁</span>‖² + ‖<span class="green">q₂</span> − <span class="red">g₂</span>‖²</div>
+<p>For our starting pair each tip moves one unit horizontally and one vertically. That costs 1² + 1² = 2 per arrow, or 4 in total. At first the trial arrows <b class="blue">m₁ and m₂</b> sit right on top of the green ones. Drag θ to 30° to separate them. What happens to the total?</p>
+</article>
+<figure>
+<div class="legend"><span class="red">● G &nbsp; Original columns g₁, g₂</span><span class="green">● Q &nbsp; Muon output (q₁, q₂)</span><span class="blue">● M &nbsp; Trial pair</span></div>
+<div class="lab">
+<svg id="vectors" viewBox="0 0 450 450" role="img" aria-label="Original columns g₁ and g₂, Muon output q₁ and q₂, and trial pair m₁ and m₂"></svg>
+<div>
+<label>Rotation of Q · φ <output id="phiv"></output><input id="phi" type="range" min="-180" max="180" value="0"></label>
+<div class="tag red">Stretch P</div>
+<label>First diagonal · a <output id="av"></output><input type="range" id="a" min=".1" max="3" step=".05" value="2"></label>
+<label>Shared off-diagonal · b <output id="bv"></output><input id="b" type="range" min="-1.95" max="1.95" step=".05" value="1"></label>
+<label>Second diagonal · d <output id="dv"></output><input id="d" type="range" min=".1" max="3" step=".05" value="2"></label>
+<div id="det" class="caption"></div>
+<label class="blue">Trial angle · θ <output id="tv"></output><input id="t" type="range" min="-180" max="180" value="0" style="--accent:var(--plot-blue)"></label>
+<div class="row"><button id="best">Match θ to φ</button><button id="reset">Reset example</button></div>
+</div></div>
+<div id="mat" class="matrices math"></div>
+<div class="controls"><span id="score"></span><span class="caption" id="min"></span></div>
+<svg id="curve" viewBox="0 0 620 155" role="img" aria-label="Total squared distance against trial angle, minimized when the trial angle matches the rotation of G"></svg>
+<figcaption>With the starting matrix, the total is about 5.07 at θ = 30° and 8 at 60°. Moving φ resets M to match Q. Try changing b while keeping φ fixed and watch the low point of the curve.</figcaption>
+</figure>
+<article>
+<h3 id="minimizing">Minimizing the squared tip distances</h3>
+<div class="proof">
+<div class="claim">
+<p><strong>Proposition.</strong> Let G = QP, where Q = R(φ) is a rotation and P is symmetric positive definite. Among all rotations M = R(θ), the unique minimizer of the sum of squared tip distances</p>
+<div class="math">D(θ) = ‖g₁ − m₁‖² + ‖g₂ − m₂‖²</div>
+<p>is M = Q. Equivalently, θ = φ modulo 2π. Here gᵢ and mᵢ denote the corresponding columns of G and M.</p>
+</div>
+<p><em>Proof.</em> Write the two matrices as</p>
+<div class="math formula"><span>G = QP =</span><span class="matrix green"><span>cos φ</span><span>−sin φ</span><span>sin φ</span><span>cos φ</span></span><span class="matrix"><span>a</span><span>b</span><span>b</span><span>d</span></span></div>
+<div class="math">M = R(θ) = <span class="matrix blue"><span>cos θ</span><span>−sin θ</span><span>sin θ</span><span>cos θ</span></span>.</div>
+<p>Since rotations preserve lengths, ‖m₁‖² = ‖m₂‖² = 1, while ‖g₁‖² = a² + b² and ‖g₂‖² = b² + d². Expanding the squared distances gives</p>
+<div class="math derivation">
+<span>D(θ)</span><span>=</span><span>‖g₁‖² + ‖g₂‖² + 2</span>
+<span></span><span>−</span><span>2(g₁ · m₁ + g₂ · m₂)</span>
+<span></span><span>=</span><span>a² + 2b² + d² + 2</span>
+<span></span><span>−</span><span>2(g₁ · m₁ + g₂ · m₂).</span>
+</div>
+<p>Only the two dot products depend on θ. To evaluate them, first multiply out QP.</p>
+<div class="math">G = <span class="matrix product"><span>a cos φ − b sin φ</span><span>b cos φ − d sin φ</span><span>a sin φ + b cos φ</span><span>b sin φ + d cos φ</span></span></div>
+<p>Taking the dot product of the first columns and applying the angle difference identities yields</p>
+<div class="math derivation">
+<span>g₁ · m₁</span><span>=</span><span>(a cos φ − b sin φ) cos θ</span>
+<span></span><span>+</span><span>(a sin φ + b cos φ) sin θ</span>
+<span></span><span>=</span><span>a (cos θ cos φ + sin θ sin φ)</span>
+<span></span><span>+</span><span>b (sin θ cos φ − cos θ sin φ)</span>
+<span></span><span>=</span><span>a cos(θ − φ) <span class="red">+ b sin(θ − φ)</span>.</span>
+</div>
+<p>For the second columns, m₂ = (−sin θ, cos θ)ᵀ, so</p>
+<div class="math derivation">
+<span>g₂ · m₂</span><span>=</span><span>−(b cos φ − d sin φ) sin θ</span>
+<span></span><span>+</span><span>(b sin φ + d cos φ) cos θ</span>
+<span></span><span>=</span><span>d (cos θ cos φ + sin θ sin φ)</span>
+<span></span><span>−</span><span>b (sin θ cos φ − cos θ sin φ)</span>
+<span></span><span>=</span><span>d cos(θ − φ) <span class="red">− b sin(θ − φ)</span>.</span>
+</div>
+<p>By symmetry of P, the off-diagonal entries are equal. The sine terms therefore cancel in the sum, giving</p>
+<div class="math">g₁ · m₁ + g₂ · m₂ = (a + d) cos(θ − φ).</div>
+<p>Substituting into D(θ) and subtracting its value at φ gives</p>
+<div class="math derivation">
+<span>D(θ)</span><span>=</span><span>a² + 2b² + d² + 2</span>
+<span></span><span>−</span><span>2(a + d) cos(θ − φ),</span>
+</div>
+<div class="math derivation">
+<span>D(θ) − D(φ)</span><span>=</span><span>2(a + d)[1 − cos(θ − φ)]</span>
+<span></span><span>≥</span><span>0.</span>
+</div>
+<p>Positive definiteness implies a + d &gt; 0. Equality holds if and only if cos(θ − φ) = 1, or equivalently θ = φ + 2πk for some integer k. All such angles define the same rotation. Hence the unique minimizing rotation is</p>
+<div class="math green">M = R(φ) = Q. &nbsp; □</div>
+</div>
+<div class="highlight"><div class="tag">With your current sliders</div><div id="live" class="math"></div></div>
+<p>So what was wrong with my 30° pair? For the matrix I started with, it costs 5.07 instead of 4. But if I rotate G by 30° first, that exact same pair wins.</p>
+<p>One more thing I didn’t expect. Go back to the starting matrix and change b from 1 to −1. Both gradient arrows swing to the other side of their axes, but the entire distance curve stays the same! Once the two sine terms cancel, the only place b shows up is in 2b².</p>
+<details id="matrix-proof">
+<summary>A shorter way to do this with Mᵀ</summary>
+<p>The two columns of G − M are the arrows joining each pair of tips. Adding their squared lengths gives the squared Frobenius norm, D(θ) = ‖QP − M‖<sub>F</sub>².</p>
+<p><strong>Rotate the whole drawing by −θ.</strong> That’s what multiplying on the left by Mᵀ does. It preserves the length of each difference vector v because MMᵀ = I.</p>
+<div class="math">‖Mᵀv‖² = vᵀMMᵀv = vᵀv = ‖v‖²</div>
+<p>The trial axes now line up with the coordinate axes. Since MᵀQ = R(−θ)R(φ) = R(φ − θ), we get</p>
+<div class="math">D(θ) = ‖Mᵀ(QP − M)‖<sub>F</sub>²<br>= ‖MᵀQP − I‖<sub>F</sub>²<br>= ‖R(φ − θ)P − I‖<sub>F</sub>².</div>
+<p><strong>Look at the diagonal.</strong> Call the rotated matrix A = R(φ − θ)P. Subtracting I only changes the two diagonal entries. For each one, (x − 1)² = x² − 2x + 1. So</p>
+<div class="math">‖A − I‖<sub>F</sub>² = ‖A‖<sub>F</sub>² + 2 − 2 tr(A).</div>
+<p>Here tr(A), the trace, is the sum of those two diagonal entries. Rotation preserves ‖A‖<sub>F</sub> = ‖P‖<sub>F</sub>, so minimizing the distance comes down to maximizing the trace.</p>
+<div class="math formula"><span>A =</span><span class="matrix"><span>cos(φ − θ)</span><span>−sin(φ − θ)</span><span>sin(φ − θ)</span><span>cos(φ − θ)</span></span><span class="matrix"><span>a</span><span>b</span><span>b</span><span>d</span></span></div>
+<p>Multiply the first row by the first column and the second row by the second column. Add the results and the two sine terms cancel.</p>
+<div class="math">tr(A) = a cos(φ − θ) <s>− b sin(φ − θ)</s><br><s>+ b sin(φ − θ)</s> + d cos(φ − θ)<br>= (a + d) cos(φ − θ).</div>
+<p>Since a + d is positive, the trace is largest when the cosine is 1. The best trial angle matches φ up to whole turns.</p>
+<div class="math green">θ* = φ &nbsp; &nbsp; M = Q</div>
+</details>
+<footer>Further reading &nbsp; <a href="https://kellerjordan.github.io/posts/muon/">Muon, an optimizer for hidden layers in neural networks ↗</a></footer>
+</article></section></main>
+<script>
+const $=id=>document.getElementById(id), val=id=>+$(id).value
+const blue='var(--blue)',red='var(--red)',green='var(--green)',ink='var(--ink)',grey='var(--guide)'
+const pigment=c=>({[blue]:'var(--plot-blue)',[green]:'var(--plot-green)',[red]:'var(--plot-red)'})[c]||c
+const fmt=(x,n=2)=>Number(x.toFixed(n)).toString().replace('-','−')
+const mul=([x,y],k)=>[x*k,y*k],add=([x,y],[a,b])=>[x+a,y+b],len=v=>Math.hypot(...v)
+const rad=a=>a*Math.PI/180,unit=a=>[Math.cos(rad(a)),Math.sin(rad(a))]
+const line=(p,q,c,w=1,d='')=>'<line x1="'+p[0]+'" y1="'+p[1]+'" x2="'+q[0]+'" y2="'+q[1]+'" stroke="'+c+'" stroke-width="'+w+'" stroke-dasharray="'+d+'"/>'
+const label=([x,y],str,c,size=16)=>'<text x="'+x+'" y="'+y+'" fill="'+c+'" font-size="'+size+'" font-family="Georgia" text-anchor="middle" dominant-baseline="central" stroke="var(--surface)" stroke-width="4" paint-order="stroke">'+str+'</text>'
+function plane(id,o,k,circle=false){
+ const point=([x,y])=>[o[0]+x*k,o[1]-y*k], {width:w,height:h}=$(id).viewBox.baseVal
+ let html='',labels=[],used=[]
+ for(let i=-6;i<=6;i++){
+  let [x,y]=point([i,i]),color=i?'var(--grid)':'var(--axis)'
+  if(x>=0&&x<=w) html+=line([x,0],[x,h],color)
+  if(y>=0&&y<=h) html+=line([0,y],[w,y],color)
+ }
+ if(circle) html+='<circle cx="'+o[0]+'" cy="'+o[1]+'" r="'+k+'" fill="none" stroke="'+grey+'" stroke-width="1.4" stroke-dasharray="3 4"/>'
+ function join(a,b,c,d='5 4',width=1.5){html+=line(point(a),point(b),c,width,d)}
+ function arrow(v,c,name='',width=3,opacity=1,offset=0){
+  let p=point(v),l=len(v)*k
+  if(l<.01)return
+  let u=mul(add(p,mul(o,-1)),1/l),n=[-u[1],u[0]],base=add(p,mul(u,-Math.min(l,8+width))),side=mul(n,Math.min(l*.4,3+width*.65))
+  html+='<g opacity="'+opacity+'">'+line(o,base,pigment(c),width)+'<polygon fill="'+pigment(c)+'" points="'+[p,add(base,side),add(base,mul(side,-1))].join(' ')+'"/></g>'
+  if(name){
+   let pos
+   for(let j of [0,22,-22,44,-44,66,-66]){
+    pos=add(add(p,mul(u,17)),mul(n,j+offset))
+    pos=[Math.max(15,Math.min(w-15,pos[0])),Math.max(12,Math.min(h-12,pos[1]))]
+    if(used.every(q=>len(add(q,mul(pos,-1)))>24))break
+   }
+   used.push(pos);labels.push(label(pos,name,c,18))
+  }
+ }
+ function end(){ $(id).innerHTML=html+'<circle cx="'+o[0]+'" cy="'+o[1]+'" r="3" fill="'+ink+'"/>'+labels.join('') }
+ return {arrow,join,end}
+}
+function updateTracks(ids){
+ for(const id of ids){
+  const slider=$(id)
+  const fraction=(slider.value-slider.min)/(slider.max-slider.min)
+  slider.style.setProperty('--fill','calc('+fraction*100+'% + '+(7.5-15*fraction)+'px)')
+ }
+}
+function columns(){
+ updateTracks(['x','y'])
+ let x=val('x'),y=val('y')
+ $('xv').textContent=fmt(x);$('yv').textContent=fmt(y)
+ let g=[2,1],h=[1,2],u=mul(g,x),v=mul(h,y),z=add(u,v)
+ // Keep the scale steady until a tip would leave the visible area.
+ const xs=[0,2,u[0],v[0],z[0]],ys=[0,2,u[1],v[1],z[1]]
+ const left=Math.min(...xs),bottom=Math.min(...ys)
+ const span=Math.max(3.2,Math.max(...xs)-left,Math.max(...ys)-bottom)
+ const scale=400/span
+ const plot=plane('raw',[45-left*scale,445+bottom*scale],scale)
+ plot.arrow(g,blue,'g₁',6,.2,17);plot.arrow(h,red,'g₂',6,.2,-17)
+ plot.join(u,z,red);plot.join(v,z,blue)
+ plot.arrow(u,blue,'x₁g₁',2.6,1,19);plot.arrow(v,red,'x₂g₂',2.6,1,-20)
+ if(x*y)plot.arrow(z,ink,'Δy',2.2)
+ plot.end()
+ const col=v=>'<span class="matrix col">'+v.map(i=>'<span>'+fmt(i)+'</span>').join('')+'</span>'
+ $('term1').innerHTML=fmt(x)+' × '+col(g)+' = '+col(u)
+ $('term2').innerHTML=fmt(y)+' × '+col(h)+' = '+col(v)
+ $('gx').innerHTML='Δy = '+col(z)
+}
+function matrix(name,u,v,c){
+ return '<span style="color:'+c+'">'+name+' <span class="matrix">'+[u[0],v[0],u[1],v[1]].map((i,j)=>{
+  const tag=name==='G' && j<2 ? ' data-column="'+['g₁','g₂'][j]+'"' : ''
+  return '<span'+tag+'>'+fmt(i)+'</span>'
+ }).join('')+'</span></span>'
+}
+function render(){
+ const a=val('a'),d=val('d'),limit=(Math.ceil(Math.sqrt(a*d)*20-1e-8)-1)/20
+ $('b').min=-limit;$('b').max=limit
+ updateTracks(['phi','a','b','d','t'])
+ const b=val('b'),phi=val('phi'),t=val('t')
+ for(let id of ['a','b','d','phi','t'])$(id+'v').textContent=fmt(val(id))+(['phi','t'].includes(id)?'°':'')
+ const q=[unit(phi),unit(phi+90)],m=[unit(t),unit(t+90)],gap=(t-phi)%360
+ const g=[add(mul(q[0],a),mul(q[1],b)),add(mul(q[0],b),mul(q[1],d))]
+ $('det').textContent='det P = ad − b² = '+fmt(a*d-b*b,4)+' > 0'
+ $('mat').innerHTML=matrix('G',...g,red)+' = <span class="muon-output">'+matrix('Q',...q,green)+'<small>Muon output</small></span> × '+matrix('P',[a,b],[b,d],ink)
+ const plot=plane('vectors',[225,225],194/Math.max(1.35,...g.map(len)),true)
+ for(let i of [0,1])plot.join(g[i],m[i],grey,'5 4',2)
+ const sub=['₁','₂']
+ g.forEach((v,i)=>plot.arrow(v,red,'g'+sub[i],2.8))
+ q.forEach((v,i)=>plot.arrow(v,green,'q'+sub[i],2.6))
+ if(gap)m.forEach((v,i)=>plot.arrow(v,blue,'m'+sub[i],2.3))
+ else $('tv').textContent=fmt(t)+'° · M = Q'
+ for(let pair of gap?[q,m]:[q]){
+  let [u,v]=pair.map(p=>mul(p,.13))
+  for(let p of [u,v])plot.join(p,add(u,v),pair===q?green:blue,'',1.6)
+ }
+ plot.end()
+ let C=a*a+2*b*b+d*d+2,K=2*(a+d),D=C-K*Math.cos(rad(gap))
+ $('score').textContent='D('+fmt(t)+'°) = '+fmt(D,4)
+ $('min').textContent='Minimum '+fmt(C-K,4)+' at '+fmt(phi)+'°   ·   Extra distance² '+fmt(D-C+K,4)
+ $('live').innerHTML='D(θ) = '+fmt(C,4)+' − '+fmt(K)+' cos(θ '+(phi<0?'+ ':'− ')+Math.abs(phi)+'°)<br>Minimum D('+fmt(phi)+'°) = '+fmt(C-K,4)
+ const pt=i=>[330+i*1.45,120-100*(C-K*Math.cos(rad(i-phi)))/(C+K)]
+ let path=''
+ for(let i=-180;i<=180;i++)path+=(i===-180?'M':'L')+pt(i).join(' ')
+ let chart=''
+ for(let i of [-180,-90,0,90,180]){
+  let X=pt(i)[0];chart+=line([X,20],[X,120],'var(--grid)')+label([X,139],fmt(i)+'°',ink)
+ }
+ for(let i of [0,.5,1]){
+  let Y=120-100*i;chart+=line([69,Y],[591,Y],'var(--grid)')+label([31,Y],fmt(i*(C+K)),ink,15)
+ }
+ let [X,Y]=pt(t)
+ $('curve').innerHTML=chart+'<path d="'+path+'" fill="none" stroke="'+ink+'" stroke-width="1.8"/><circle cx="'+pt(phi)[0]+'" cy="'+pt(phi)[1]+'" r="6" opacity=".65" fill="'+green+'"/>'+line([X,Y],[X,120],blue,2,'4 3')+'<circle cx="'+X+'" cy="'+Y+'" r="4" fill="'+blue+'" opacity=".85"/>'
+}
+for(let input of document.querySelectorAll('input'))input.oninput=['x','y'].includes(input.id)?columns:render
+$('phi').oninput=$('best').onclick=()=>{$('t').value=$('phi').value;render()}
+$('reset').onclick=()=>{for(let id of ['a','d','phi','t'])$(id).value=$(id).defaultValue;render();$('b').value=$('b').defaultValue;render()}
+columns();render()
+
+</script>
+</html>
