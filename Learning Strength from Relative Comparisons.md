@@ -1,3 +1,10 @@
+---
+layout: article
+title: "Learning Strength from Relative Comparisons"
+permalink: /relative-comparisons.html
+lang: en
+---
+
 Suppose an online chess game stores all the chess match data. How does that it assign a ranking score to each player that makes sense?
 
 Suppose Player A has played 100 games with Player B, and A has won 70 times and lost 30 times. We should expect Player A's score to be higher than B. 
@@ -17,7 +24,7 @@ sigmoid has the interesting property that
 2. f(x) + f(-x) = 1
 this makes sigmoid perfect for describing probability / win rate
 
-![[Screenshot 2026-12-06 at 7.51.46 PM.png|325]]
+![Sigmoid curve mapping a score difference to a probability](assets/sigmoid.png)
 
 So the problem becomes more concrete: Given a bunch of game play data, how do we assign strength score (s) to each player, to reduce some kind of loss function*.
 
@@ -36,5 +43,3 @@ This is essentially the cross entropy, using sigmoid of score difference as the 
 We can then use gradient descent to optimize for the loss and find the optimal score for each player.
 
 Whats really interesting is even though player A may have never played with C, we can generalize from the score and infer A's win probability: sigmoid(A.score - C.score)
-
-

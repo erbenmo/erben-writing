@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="{{ page.lang | default: 'en' }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ page.title | escape }} · Erben’s writing</title>
+<link rel="stylesheet" href="assets/writing.css">
+</head>
+<body>
+<main>
+<nav><a href="./">← Erben’s writing</a></nav>
+<article>
+<h1>{{ page.title | escape }}</h1>
+{{ content }}
+</article>
+<footer><a href="./">All writing</a></footer>
+</main>
+</body>
+</html>

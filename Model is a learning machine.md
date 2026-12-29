@@ -1,3 +1,10 @@
+---
+layout: article
+title: "A Model Is a Learning Machine"
+permalink: /learning-machine.html
+lang: en
+---
+
 ## What is model? 
 Model is a learning machine:
 1. A learning machine is essentially a pack of algorithms working together: neural network, gradient descent, attention, transformer, PPO/GRPO, etc.

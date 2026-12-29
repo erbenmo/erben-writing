@@ -1,0 +1,10 @@
+title: Erben’s writing
+baseurl: /erben-writing
+markdown: kramdown
+kramdown:
+  input: GFM
+exclude:
+  - README.md
+  - Report Editor
+  - Edit Muon.command
+  - .report-backups

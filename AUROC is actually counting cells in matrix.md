@@ -1,3 +1,10 @@
+---
+layout: article
+title: "Understanding AUROC by Counting Pairs"
+permalink: /auroc.html
+lang: en
+---
+
 AUROC is useful for evaluating binary classifier, but I never fully understood its actual meaning. Like I know higher TPR / lower FPR is better, but why are we measuring the total area under the curve?
 
 Today I finally understand the actual meaning of AUROC. It turns out to be quite interesting.
@@ -25,13 +32,13 @@ Say we pick 95 as the threshold - Mew (score 98) is correctly classified as rare
 
 If we try other threshold, we can gradually plot the entire curve, and calculate the area under the curve:
 
-![[Pasted image 20261222130144.png]]
+![ROC curve with area 0.75](assets/roc.png)
 
 But this feels really unintuitive to me, we need to adjust the threshold, we need to understand TPR / FPR, etc. 
 
 I think a more intuitive way to understand AUROC is to treat the graph as a pair-wise "combat" matrix. From our dataset, we have X rare pokemons and Y common pokemons. We enumerate all X * Y pairs of rare vs common, and we basically ask our classifier: pick the rare pokemon out of each pair. AUROC is the success rate of the classifier across all pairs:
 
-![[Pasted image 20261222130635.png]]
+![Three correct rankings across four pairs of Pokémon](assets/pairs.png)
 
 In the same example, Mew was able to beat both Pikachu and Vulpix, and Lapras is able to beat Vulpix - hence the classifier is predicting correctly 3 out of 4 times. The boundary between winning cells and losing cells (assuming both axis are sorted by score) is exactly the "ROC" curve!
 
