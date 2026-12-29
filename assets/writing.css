@@ -17,3 +17,5 @@ td,th{border-bottom:1px solid #e2ded6;padding:7px 12px;white-space:nowrap}
 ul,ol{padding-left:1.35em}
 li{margin:6px 0}
 footer{margin-top:48px;padding-top:18px;border-top:1px solid #e2ded6}
+.equation{overflow-x:auto;margin:1.2em 0;padding:.35em 0;font-size:clamp(16px,4vw,20px)}
+.equation .katex-display{margin:0}

@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ page.title | escape }} · Erben’s writing</title>
 <link rel="stylesheet" href="assets/writing.css">
+{% if page.math %}
+<link rel="stylesheet" href="assets/katex.min.css">
+<script defer src="assets/katex.min.js"></script>
+<script defer src="assets/equations.js"></script>
+{% endif %}
 </head>
 <body>
 <main>

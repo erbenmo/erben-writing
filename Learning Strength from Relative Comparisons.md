@@ -3,43 +3,64 @@ layout: article
 title: "Learning Strength from Relative Comparisons"
 permalink: /relative-comparisons.html
 lang: en
+math: true
 ---
 
-Suppose an online chess game stores all the chess match data. How does that it assign a ranking score to each player that makes sense?
+Suppose an online chess game stores all the chess match data. How does it assign a ranking score to each player that makes sense?
 
-Suppose Player A has played 100 games with Player B, and A has won 70 times and lost 30 times. We should expect Player A's score to be higher than B. 
+Suppose Player A has played 100 games with Player B, and A has won 70 times and lost 30 times. We should expect Player A's score to be higher than B’s.
 
-Similarly, if B has won like 90 out of 100 games against Player C, we should expect B to have higher score than C. And logically A should also have a higher score over C.
+Similarly, if B has won 90 out of 100 games against Player C, we should expect B to have a higher score than C. We’d also expect A to rank above C.
 
-But what if A has never played with C. Can we use existing score to "guess" the probability that A may win against C?
+But what if A has never played against C? Can we use their scores to estimate the probability that A would win?
 
 Bradley and Terry (1952) solved this problem in a very interesting way.
 
-They added a assumption to the problem: they want to assign a strength score to each player such that the difference between the score of 2 players can be used to predict win rate:
+Their idea was to give each player a strength score and use the difference between two players’ scores to predict who wins. The probability that player *i* beats player *j* is
 
-P(player i win vs j) = sigmoid(s_i - s_j)
+```math
+P(i \text{ beats } j) = \sigma(s_i - s_j)
+```
 
-sigmoid has the interesting property that 
-1. it turns any input into a number between 0-1,
-2. f(x) + f(-x) = 1
-this makes sigmoid perfect for describing probability / win rate
+Here σ is the sigmoid function. It takes any score difference and returns a probability between 0 and 1.
+
+```math
+\sigma(x) = \frac{1}{1 + e^{-x}}
+```
+
+Swapping the players reverses the sign of the score difference. If we leave out draws, the two win probabilities add up to 1.
+
+```math
+\sigma(x) + \sigma(-x) = 1
+```
 
 ![Sigmoid curve mapping a score difference to a probability](assets/sigmoid.png)
 
-So the problem becomes more concrete: Given a bunch of game play data, how do we assign strength score (s) to each player, to reduce some kind of loss function*.
+So how do we learn each player’s strength score from the games they’ve played?
 
-Say the data is like:
-1. A win over B for 700 times
-2. A lose to B for 300 times
-3. B win over C for 200 times
-4. B lose to C for 10 times
-5. ...
+Suppose we have a larger set of results.
 
-We want to optimize for the loss function:
-Loss = SUM of -log(sigmoid(s[game.winner] - s[game.loser])) for each game
+1. A beat B 700 times.
+2. B beat A 300 times.
+3. B beat C 200 times.
+4. C beat B 10 times.
 
-This is essentially the cross entropy, using sigmoid of score difference as the probability of winner winning the game.
+For each game, take the score of the winner minus the score of the loser. Applying the sigmoid gives us the probability the model assigned to the outcome we saw.
 
-We can then use gradient descent to optimize for the loss and find the optimal score for each player.
+```math
+p_g = \sigma(s_{\text{winner of }g} - s_{\text{loser of }g})
+```
 
-Whats really interesting is even though player A may have never played with C, we can generalize from the score and infer A's win probability: sigmoid(A.score - C.score)
+Our loss is the sum of the negative log probabilities over all games.
+
+```math
+L = -\sum_{g\,\in\,\text{games}} \log p_g
+```
+
+This is the binary cross-entropy loss summed over the games. We can use gradient descent to adjust the scores to minimize it.
+
+Here’s what I find interesting. Even if A and C have never played each other, we can use the scores we learned from their games against B to estimate A’s chance of winning.
+
+```math
+P(A \text{ beats } C) = \sigma(s_A - s_C)
+```
