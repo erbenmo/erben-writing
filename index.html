@@ -1,23 +1,41 @@
+---
+layout: null
+---
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Erben’s writing</title>
-<link rel="stylesheet" href="assets/writing.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Erben’s writing</title>
+  <style>
+    body {
+      max-width: 38em;
+      margin: 0 auto;
+      padding: clamp(2rem, 6vw, 4rem) 1.25rem;
+      font: 1.1875rem/1.55 Georgia, serif;
+      color: #202020;
+      background: white;
+    }
+    h1 { margin: 0 0 .7em; font-size: 1.8em; line-height: 1.2 }
+    ul { padding-left: 1.2em }
+    li { margin: .65em 0 }
+    a { color: #164ea0; text-underline-offset: .15em }
+    a:visited { color: #603e82 }
+    a:hover { color: #111 }
+    footer { margin-top: 2.5em; font-size: .9em }
+  </style>
 </head>
 <body>
-<main>
-<h1>Erben’s writing</h1>
-<ul class="list">
-<li><a href="Muon.html"><span class="type">Interactive article</span><strong>How do SGD and Muon choose a weight update?</strong></a></li>
-<li><a href="auroc.html"><span class="type">Machine learning</span><strong>Understanding AUROC by Counting Pairs</strong></a></li>
-<li><a href="relative-comparisons.html"><span class="type">Ranking</span><strong>Learning Strength from Relative Comparisons</strong></a></li>
-<li><a href="prediction.html"><span class="type">Probability</span><strong>When Being Right a Lot Makes You a Worse Predictor</strong></a></li>
-<li><a href="learning-machine.html"><span class="type">Machine learning</span><strong>A Model Is a Learning Machine</strong></a></li>
-<li><a href="niu-lai.html"><span class="type">随笔</span><strong>从“牛来”爆火能学到什么？</strong></a></li>
-</ul>
-<footer><a href="https://github.com/erbenmo/erben-writing">View on GitHub ↗</a></footer>
-</main>
+  <main>
+    <h1>Erben’s writing</h1>
+    <ul>
+      <li><a href="Muon.html">How do SGD and Muon choose a weight update?</a></li>
+      {% assign articles = site.pages | where: "layout", "article" | sort: "title" %}
+      {% for article in articles %}
+      <li><a href="{{ article.url | relative_url | escape }}" lang="{{ article.lang | default: 'en' | escape }}">{{ article.title | escape }}</a></li>
+      {% endfor %}
+    </ul>
+  </main>
+  <footer><a href="https://github.com/erbenmo/erben-writing">GitHub</a></footer>
 </body>
 </html>
