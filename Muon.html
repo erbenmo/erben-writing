@@ -229,7 +229,7 @@ details .tex{font-size:17px}
 <section id="closest">
 <article>
 <h2>How does Muon decide how much to update?</h2>
-<p>Let’s bring back all four weights. We’ve just seen that SGD gives the steepest descent when every direction is available. In our example, Muon replaces G with a matrix I’ll call M. Its columns must be perpendicular unit vectors.</p>
+<p>Let’s bring back all four weights. We’ve just seen that SGD gives the steepest descent when every direction is available. In our example, Muon replaces G with a matrix I’ll call M. Its columns must be orthogonal unit vectors.</p>
 <div class="tex compact">\begin{aligned}\text{SGD:}\quad &amp;\red{\Delta W=-\eta G}\\[4pt]\text{Muon:}\quad &amp;\green{\Delta W=-\eta M}\end{aligned}</div>
 <p>What does that buy us? If two inputs have the same length, M keeps them that way. It preserves every vector’s length, whatever its direction. For the gradients we’ll use here, M is a rotation. Here’s how its columns depend on the angle θ.</p>
 <div class="tex compact labeled rotation-labels">M=R(\theta)=\begin{bmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{bmatrix}</div>
@@ -284,7 +284,7 @@ details .tex{font-size:17px}
 <figure id="gradient-controls">
 <div class="legend"><span class="red">● Gradient G</span><span class="green">● Muon M</span><span class="blue">● Candidate M′</span></div>
 <div class="lab">
-<svg id="turn-vectors" viewBox="0 0 450 450" role="img" aria-label="Rotating gradient columns and Muon’s perpendicular unit columns"></svg>
+<svg id="turn-vectors" viewBox="0 0 450 450" role="img" aria-label="Rotating gradient columns and Muon’s orthogonal unit columns"></svg>
 <div class="trial">
 <label class="green">Rotate G · φ <output id="phiv" for="phi"></output><input id="phi" type="range" min="-180" max="180" value="45"></label>
 <label class="blue">Candidate angle · θ <output id="trialv" for="trial"></output><input id="trial" type="range" min="-180" max="180" value="45" style="--accent:var(--plot-blue)"></label>
@@ -363,9 +363,11 @@ D(\theta)&=a^2+d^2+2b^2\\
 <p>Our original G is symmetric and positive definite, so P = G. That gives us M = GG⁻¹ = I. Its columns are the horizontal and vertical arrows we saw in the first rotation plot.</p>
 <h2 id="conclusion">Putting it all together</h2>
 <p>Let’s return to the question we started with. Given a gradient G and a fixed step length, how should we distribute that step across the weights to get the biggest predicted drop in loss?</p>
-<p><strong>SGD</strong> takes a step in the direction opposite to G. Each weight changes in proportion to its negative gradient.</p>
+<p>In our example, SGD and Muon share the same objective. Both seek to minimize the predicted change in loss over the steps they can take.</p>
+<div class="tex">\boxed{\min_{\Delta W}\sum_{i,j}g_{ij}\,\Delta w_{ij}}</div>
+<p><strong>SGD</strong> can take a step of that length in any direction. The best step points directly opposite G, so each weight changes in proportion to its negative gradient.</p>
 <div class="tex">\red{\Delta W=-\eta G}</div>
-<p><strong>Muon</strong> first finds the perpendicular unit vectors that come closest to the gradient columns, measured by the sum of squared distances between their tips. Those vectors form the columns of M. The update then takes a step in the opposite direction.</p>
+<p><strong>Muon</strong> requires the columns of its direction matrix M to be orthogonal unit vectors. The best M minimizes the sum of squared distances from its column tips to the corresponding tips of G.</p>
 <div class="tex">\green{\Delta W=-\eta M}</div>
 <p>What I find interesting is that we arrived at the same M in two ways.</p>
 <p><strong>Through optimization,</strong> we found that among all orthogonal matrices, the one closest to G gives the largest predicted drop in loss.</p>
@@ -380,7 +382,7 @@ D(\theta)&=a^2+d^2+2b^2\\
 <summary>Splitting G into a rotation and a stretch</summary>
 <p>Every real matrix G has a <strong>polar decomposition</strong> G = QP. Let’s unpack what those two factors do in our 2 × 2 example.</p>
 <div class="tex ">G=\green{Q}\red{P},\qquad Gx=\green{Q}(\red{P}x)</div>
-<p>Read Gx from right to left. In our 2D examples, <b class="red">P</b> scales x along two perpendicular axes. It’s symmetric and positive definite, so both scale factors are positive. Then <b class="green">Q</b> rotates the result without changing its length. <strong>Muon’s exact orthogonalization keeps the rotation Q and discards the stretch P, giving M = Q.</strong></p>
+<p>Read Gx from right to left. In our 2D examples, <b class="red">P</b> scales x along two orthogonal axes. It’s symmetric and positive definite, so both scale factors are positive. Then <b class="green">Q</b> rotates the result without changing its length. <strong>Muon’s exact orthogonalization keeps the rotation Q and discards the stretch P, giving M = Q.</strong></p>
 <p>Writing ᵀ for transpose (swap rows and columns) and I for the identity matrix, we can express the two column requirements on Q and the symmetry of P in one line.</p>
 <div class="tex ">\green{Q^\top Q=I},\qquad \red{P^\top=P}</div>
 <p>How do we know Q is a rotation here? Our starting G has determinant 3. Rotating it leaves that unchanged, and all the stretch settings in the plot keep <span class="eq">ad-b^2>0</span>. Since <span class="eq">\det G=\det Q\,\det P</span> and both G and P have positive determinants, the orthogonal factor Q has determinant +1.</p>
@@ -389,7 +391,7 @@ D(\theta)&=a^2+d^2+2b^2\\
 <details class="appendix" id="reflections">
 <summary>Could a reflection beat the best rotation?</summary>
 <p>We’ve checked every rotation. What about a matrix that flips one axis? Apply the same trick as before and multiply by Qᵀ. This turns G into P and the best rotation Q into the identity I. A reflection is still a reflection after this rotation.</p>
-<p>Choose a unit vector along the mirror line and a second unit vector v perpendicular to it. We can measure the squared Frobenius distance using these axes because changing between orthonormal axes preserves the sum of squares in each row.</p>
+<p>Choose a unit vector along the mirror line and a second unit vector v orthogonal to it. We can measure the squared Frobenius distance using these axes because changing between orthonormal axes preserves the sum of squares in each row.</p>
 <p>Along the mirror line, the identity and the reflection agree. On the other axis, the identity sends v to v and the reflection sends it to −v. So the extra squared distance for the reflection is</p>
 <div class="tex compact">\begin{aligned}
 \lVert Pv+v\rVert^2-\lVert Pv-v\rVert^2
