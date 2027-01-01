@@ -197,6 +197,21 @@ details .tex{font-size:17px}
  #output-map .measurements{font-size:13px}
  #map-plane{max-width:385px;justify-self:center}
 }
+.update-labels .mtable>.col-align-c::before{content:"Δw₁";color:var(--ink)}
+.update-labels .mtable>.col-align-c~.col-align-c::before{content:"Δw₂"}
+.update-columns{flex-wrap:wrap;gap:10px 38px}
+@media(max-width:390px){#sgd-columns .split-budget{font-size:16px}}
+#sgd-columns .optimal-tip{color:var(--sgd-text)}
+#sgd-columns .optimal-tip::before{background:none;border:2px solid currentColor}
+#sgd-columns .split-grid{display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:24px}
+#sgd-columns label{color:var(--sgd-text)}
+#sgd-columns input{--accent:var(--sgd)}
+#sgd-columns .row{justify-content:start;gap:6px}
+#sgd-columns button{font-size:13px;padding:7px 9px}
+.split-budget{text-align:center;font:19px Georgia;margin-bottom:18px}
+.split-read{display:grid;gap:7px;border-top:1px solid var(--line);padding-top:14px;margin-top:14px;font:500 15px system-ui}
+#split-caption{text-align:center}
+@media(max-width:740px){#sgd-columns .split-grid{grid-template-columns:1fr;gap:12px}#split-plane{max-width:350px;margin:auto}}
 </style>
 <main>
 <article>
@@ -219,92 +234,86 @@ details .tex{font-size:17px}
 <p>Average that error over a randomly sampled batch of examples and call it L. The backward pass gives us the gradient G. Each entry tells us how fast L changes as we increase one weight and hold the others fixed.</p>
 <div class="tex ">G=\frac{\partial L}{\partial W},\qquad g_{ij}=\frac{\partial L}{\partial w_{ij}}</div>
 <p>Suppose we get this gradient for our batch. We’ll use it for both optimizers.</p>
-<div class="tex ">\gradient{G=\begin{bmatrix}2&1\\1&2\end{bmatrix}}</div>
-<p>Look at the 2 in the top left. Lowering w₁₁ by 0.001 should lower the loss by about 0.002. Now suppose several weights change at once. Call the change to each weight <span class="eq">\Delta w_{ij}</span>. Together, these changes form the update matrix ΔW. For small steps, we can estimate the change in loss by adding up each weight’s contribution.</p>
+<div class="tex ">\gradient{G=\begin{bmatrix}-3&-1\\-1&-2\end{bmatrix}}</div>
+<p>Look at the −3 in the top left. Raising w₁₁ by 0.001 should lower the loss by about 0.003. Now suppose several weights change at once. Call the change to each weight <span class="eq">\Delta w_{ij}</span>. Together, these changes form the update matrix ΔW. For small steps, we can estimate the change in loss by adding up each weight’s contribution.</p>
 <div class="tex ">\Delta L\approx\sum_{i,j}g_{ij}\,\Delta w_{ij}</div>
 <p><strong>We already know G for this batch. What the optimizer has to figure out is ΔW.</strong></p>
 <p>If we double a downhill step, our estimate predicts twice the drop. But this first-order approximation only describes the loss near the current weights. A large step can overshoot. To compare directions fairly, let’s give every step the same length.</p>
-<h2>How does SGD divide a fixed step among weights?</h2>
-<p>How do we measure a step that changes four weights at once? Line up the entries of ΔW in one long vector. Its length is the Frobenius norm <span class="eq">\lVert\Delta W\rVert_F</span>. Let’s fix that length at S and find the step that minimizes the predicted change in loss.</p>
-<div class="tex objective">\begin{aligned}\underset{\Delta W}{\text{minimize}}\quad &\sum_{i,j}g_{ij}\,\Delta w_{ij}\\[4pt]\text{subject to}\quad &\sum_{i,j}(\Delta w_{ij})^2=S^2\end{aligned}</div>
-<p>The first sum is a <strong>dot product</strong>. Read G and ΔW row by row in the same order. That gives us two vectors. Multiply each gradient entry by the change to its weight, then add up the products.</p>
-<p>The gradient points in a fixed direction. The update can point anywhere, but its length is fixed at S. If α is the angle between the two vectors, we can write the predicted change in loss as</p>
-<div class="tex">\Delta L\approx\sum_{i,j}g_{ij}\,\Delta w_{ij}=\lVert G\rVert_F\,S\cos\alpha</div>
-<p>Only the angle can change. The smallest value of cos α is −1, at 180°. So for any nonzero gradient, <strong>the best step points directly opposite the gradient.</strong></p>
-<p>To get a step of length S, divide the negative gradient by its length, then multiply by S.</p>
-<div class="tex">\Delta W=-S\,\frac{G}{\lVert G\rVert_F}</div>
-<p>What does that mean for each weight? The same multiplier applies to every entry, so <strong>each weight changes in proportion to its negative gradient.</strong></p>
-<div class="tex">\Delta w_{ij}=-\lambda g_{ij},\qquad \lambda=\frac{S}{\lVert G\rVert_F}</div>
-<p>Let’s see that rule in action. Hold the second row of W fixed and give the first row a step of length 1. The two gradients are 2 and 1, so we’d expect the first weight to move twice as far as the second.</p>
-<div class="tex">\begin{aligned}\underset{\Delta w_{11},\,\Delta w_{12}}{\text{minimize}}\quad &2\Delta w_{11}+\Delta w_{12}\\[4pt]\text{subject to}\quad &(\Delta w_{11})^2+(\Delta w_{12})^2=1\end{aligned}</div>
-<p>Every point on the circle is a possible step. Go straight left to (−1, 0) and the predicted change in loss is −2. Go straight down to (0, −1) and it’s only −1.</p>
-<p><strong>Can you get below −2?</strong> Drag the gold point down from (−1, 0) along the circle, or use the step angle slider. Watch the predicted change in loss as you approach the optimal step.</p>
-<figure id="step-demo">
-<svg id="step-plot" viewBox="0 0 340 340" role="img" aria-label="Unit circle of possible steps">
-<g id="levels"></g>
-<path d="M12 170H328 M170 12V328" stroke="var(--axis)"/>
-<circle id="step-ring" cx="170" cy="170" r="124" fill="none" stroke="var(--axis)" stroke-width="2"/>
-<g id="optimum"></g><g id="choice"></g>
-<g font-size="18" font-style="italic" fill="var(--ink)" stroke="var(--surface)" stroke-width="4" paint-order="stroke"><text x="338" y="158" text-anchor="end">Δw₁₁</text><text x="180" y="18">Δw₁₂</text></g>
-</svg>
+<h2 id="distance">Why look for the update closest to −G?</h2>
+<p>Look at the sign of the loss estimate. If a gradient entry is positive, decreasing that weight helps. If it’s negative, increasing the weight helps. That’s why I want to compare the update ΔW with <strong>−G</strong>.</p>
+<p>Read each matrix down its columns. The first column of G, for instance, is the vector (−3, −1)ᵀ. The first column of ΔW tells us how much those same two weights move.</p>
+<div class="pair-labels update-columns">
+<div class="tex labeled gradient-labels">\gradient{G=\begin{bmatrix}-3&-1\\-1&-2\end{bmatrix}}</div>
+<div class="tex labeled update-labels">\Delta W=\begin{bmatrix}\Delta w_{11}&\Delta w_{12}\\\Delta w_{21}&\Delta w_{22}\end{bmatrix}</div>
+</div>
+<p>Draw an arrow for each column. Reverse the two gradient arrows to get −g₁ and −g₂. The gap from the tip of −g₁ to the tip of Δw₁ is the length of <span class="eq">\Delta\mathbf w_1+\mathbf g_1</span>. Square both gaps and add them up.</p>
+<div class="tex compact">\begin{aligned}
+D(\Delta W)&=\lVert\Delta\mathbf w_1+\mathbf g_1\rVert^2\\
+&\quad+\lVert\Delta\mathbf w_2+\mathbf g_2\rVert^2\\
+&=\sum_{i,j}(\Delta w_{ij}+g_{ij})^2.
+\end{aligned}</div>
+<p>To measure the length of the whole step, imagine lining up all four weight changes in one long vector. Its length is the <strong>Frobenius norm</strong> of ΔW. Let’s call that length S.</p>
+<div class="tex compact">S^2=\lVert\Delta W\rVert_F^2=\sum_{i,j}(\Delta w_{ij})^2</div>
+<p>Now expand the squared gaps. See the sum on the right? It’s exactly our estimate of the change in loss.</p>
+<div class="tex compact">\begin{aligned}
+D(\Delta W)&=\underbrace{S^2+\lVert G\rVert_F^2}_{\text{fixed}}+2\underbrace{\sum_{i,j}g_{ij}\Delta w_{ij}}_{\text{predicted }\Delta L}.
+\end{aligned}</div>
+<p>Once we fix the gradient and the step length, the only term that can change is the predicted change in loss. <strong>The allowed update closest to −G gives the largest predicted drop in loss.</strong> We haven’t assumed anything about the angle between the two update columns.</p>
+<h2 id="sgd">How does SGD choose a direction for a step of length S?</h2>
+<p>To find the SGD direction, we’ll impose just one constraint. The whole step must have length S. The two columns can point anywhere and have different lengths, as long as their squared lengths add up to S².</p>
+<div class="tex objective compact">\begin{aligned}
+\underset{\Delta W}{\text{minimize}}\quad &\lVert\Delta W+G\rVert_F^2\\[4pt]
+\text{subject to}\quad &\lVert\Delta\mathbf w_1\rVert^2+\lVert\Delta\mathbf w_2\rVert^2=S^2
+\end{aligned}</div>
+<p>Imagine all four entries of ΔW as coordinates of a single point. Every allowed point lies on a sphere of radius S. The closest point to −G is where the ray from the origin through −G meets that sphere. For a nonzero gradient, just scale −G to length S.</p>
+<div class="tex">\sgd{\Delta W^*=-\frac{S}{\lVert G\rVert_F}G}</div>
+<p>That single multiplier preserves the ratio of the column lengths. In our gradient, the first column has squared length 3² + 1² = 10 and the second has 1² + 2² = 5. So the first column gets <strong>two thirds of the squared step length</strong> and the second gets one third.</p>
+<p>The plot starts at that optimum with S² = 2. Each peach arrow points along its blue partner. Try an equal split or turn either arrow. The rings mark the optimal tips so you can see how far you’ve moved and how much higher the predicted loss is.</p>
+</article>
+<figure id="sgd-columns">
+<div class="legend"><span class="gradient">Negative gradient −G</span><span class="sgd">Update ΔW</span><span class="optimal-tip">SGD optimum</span></div>
+<div class="split-grid">
+<svg id="split-plane" viewBox="0 0 440 440" role="img" aria-label="Negative gradient columns and proposed weight changes"></svg>
 <div>
-<label class="trial-step">Step angle from horizontal <output id="step-degrees" for="step-angle"></output><input type="range" id="step-angle" min="0" max="360" step="0.1" value="180"></label>
-<div class="caption">Your step <span class="eq">(\Delta w_{11},\Delta w_{12})</span></div>
-<div id="your-step" class="math candidate"></div>
-<div class="caption">Predicted change in loss</div>
-<div class="math candidate" id="step-expression"></div>
-<div class="results" aria-live="polite">
-<div class="caption">Optimal step <span class="eq">(\Delta w_{11},\Delta w_{12})</span></div>
-<div class="math sgd" id="step-coords"></div>
-<div class="caption">Smallest predicted change</div>
-<div class="math sgd" id="step-min"></div>
-</div>
-<div class="gradient-pair"><label>Gradient g₁₁ <output id="guv" for="gu"></output><input type="range" id="gu" min="-3" max="3" step=".1" value="2"></label>
-<label>Gradient g₁₂ <output id="gvv" for="gv"></output><input type="range" id="gv" min="-3" max="3" step=".1" value="1"></label>
+<label>Share of S² for Δw₁ <output for="share" id="share-value"></output><input type="range" id="share" min="0" max="300" value="200"></label>
+<div class="split-budget" id="split-budget"></div>
+<label>Turn Δw₁ from −g₁ <output for="offset1" id="offset1-value"></output><input type="range" id="offset1" min="-180" max="180" value="0"></label>
+<label>Turn Δw₂ from −g₂ <output for="offset2" id="offset2-value"></output><input type="range" id="offset2" min="-180" max="180" value="0"></label>
+<div class="row"><button id="split-equal">Equal split</button><button id="split-reset" class="sgd">Back to SGD</button></div>
+<div class="split-read" aria-live="polite">
+<div>Squared distance <output id="split-distance" class="sgd"></output></div>
+<div>Predicted ΔL <output id="split-loss"></output></div>
+<div>Best predicted ΔL <output id="split-min"></output></div>
+<div>Predicted loss above best <output id="split-gap" class="sgd"></output></div>
 </div>
 </div>
-<figcaption id="step-caption"></figcaption>
+</div>
+<figcaption id="split-caption"></figcaption>
 </figure>
-<p>For the gradient (2, 1), the best step points in the direction (−2, −1). Divide by its length to put the tip on the unit circle.</p>
-<div class="tex">(\Delta w_{11},\Delta w_{12})=\frac{(-2,-1)}{\sqrt{5}}</div>
-<p>The predicted change is −√5 ≈ −2.236, so we did beat −2. Notice the 2-to-1 split. Try swapping the two gradient values and watch which weight moves farther.</p>
-<p>Now you can see where the learning rate fits in. We started with a step length S and worked out the multiplier. Ordinary SGD goes the other way. It uses the learning rate η as the multiplier, so the step length comes out to <span class="eq">S=\eta\lVert G\rVert_F</span>.</p>
-<div class="tex ">\sgd{\Delta W=-\eta G}</div>
+<article>
+<p>Notice what happens at an equal split. Both arrows can still point in the right directions, but the first is too short and the second is too long. Even with both angles at 0°, the predicted drop in loss is smaller.</p>
+<p>We fixed S to find the direction. Ordinary SGD sets the multiplier directly with a positive learning rate η. That gives us the familiar update and determines how far the step goes.</p>
+<div class="tex compact">\sgd{\Delta W=-\eta G},\qquad S=\eta\lVert G\rVert_F</div>
 </article></section>
 <section id="closest">
 <article>
 <h2>How does Muon choose the update direction?</h2>
-<p>Let’s bring back all four weights. We’ve just seen that SGD gives the steepest descent when every direction is available. In our example, Muon replaces G with a matrix I’ll call M. Its columns must be orthogonal unit vectors.</p>
-<div class="tex compact">\begin{aligned}\text{SGD:}\quad &amp;\sgd{\Delta W=-\eta G}\\[4pt]\text{Muon:}\quad &amp;\muon{\Delta W=-\eta M}\end{aligned}</div>
-<p>M preserves the length of every input vector. For the gradients we’ll use here, M is a rotation. Here’s how its columns depend on the angle θ.</p>
-<div class="tex compact labeled rotation-labels">M=R(\theta)=\begin{bmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{bmatrix}</div>
-<p>The two columns of M, m₁ and m₂, each have length one because <span class="eq">\cos^2\theta+\sin^2\theta=1</span>. The two vectors are orthogonal because their dot product is zero.</p>
-<div class="tex compact">\mathbf m_1\cdot\mathbf m_2=\cos\theta(-\sin\theta)+\sin\theta\cos\theta=0</div>
-<p>There’s a compact way to write both facts. In MᵀM, each column gets paired with itself on the diagonal and with the other column off the diagonal.</p>
-<div class="tex compact">\begin{aligned}M^\top M&=\begin{bmatrix}\cos\theta&\sin\theta\\-\sin\theta&\cos\theta\end{bmatrix}\begin{bmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{bmatrix}\\[4pt]&=\begin{bmatrix}1&0\\0&1\end{bmatrix}=I.\end{aligned}</div>
-<p>A reflection also satisfies MᵀM = I. For the gradients in these plots, the best orthogonal matrix is always a rotation. I’ll show <a href="#reflections">why a reflection can’t do better</a> in the appendix.</p>
-<p>Both columns of M have length one, so for a fixed learning rate η, every candidate step has length <span class="eq">\eta\sqrt{2}</span>. Which direction predicts the biggest drop in loss? Let’s plug Muon’s update into the same estimate we used for SGD.</p>
-<div class="tex">\begin{aligned}\Delta L&\approx\sum_{i,j}g_{ij}\,\Delta w_{ij}\\&=-\eta\sum_{i,j}g_{ij}\,m_{ij}.\end{aligned}</div>
-<p>Look at the minus sign. Since the learning rate is positive, the largest predicted drop comes from <strong>maximizing the sum of matching products</strong> over the allowed matrices.</p>
-<div class="tex objective">\begin{aligned}\underset{M}{\text{maximize}}\quad &amp;\sum_{i,j}g_{ij}\,m_{ij}\\[4pt]\text{subject to}\quad &amp;M^\top M=I\end{aligned}</div>
-<h2>Which rotation comes closest to the gradient?</h2>
-<p>Picture the two columns of G as arrows starting at the origin. Both point up and to the right. Yet for this gradient, Muon picks the identity matrix. Its first arrow points straight right and its second points straight up. Why is a rotation of 0° the best choice?</p>
+<p>In the SGD plot, you could turn each arrow independently. With Muon, the arrows turn together. Its direction matrix M has <strong>two unit columns at right angles</strong>.</p>
+<div class="tex compact">\muon{\Delta W=-\eta M},\qquad M^\top M=I</div>
+<p>Set η = 1 so the step has length √2, just as in the SGD plot. Now each arrow has length one. For this gradient, the best update is a <a href="#reflections">rotation</a>. How close can we get to the same blue targets by turning the pair together?</p>
 <section class="pair-labels">
-<div class="tex labeled gradient-labels">\gradient{G=\begin{bmatrix}2&1\\1&2\end{bmatrix}}</div>
-<div class="tex labeled">\muon{M=\begin{bmatrix}1&0\\0&1\end{bmatrix}}</div>
+<div class="tex">\gradient{-G=\begin{bmatrix}3&1\\1&2\end{bmatrix}}</div>
+<div class="tex">\muon{-M=\begin{bmatrix}1&0\\0&1\end{bmatrix}}</div>
 </section>
-<p>In the plot, the blue arrows are the fixed columns of G. The mint arrows are the columns of a candidate rotation <span class="eq">\muon{M'=R(\theta)}</span>. Moving θ turns them together. The proposed weight update is −ηM′, so its columns point opposite the mint arrows.</p>
-<p>I’ll measure how close the two pairs are by looking at their tips. Each dashed segment joins one mint tip to its blue partner. Square the two lengths and add them to get D(θ).</p>
-<div class="tex compact">D(\theta)=\lVert\gradient{\mathbf g_1}-\muon{\mathbf m'_1}\rVert^2+\lVert\gradient{\mathbf g_2}-\muon{\mathbf m'_2}\rVert^2</div>
-<p><strong>Muon picks the rotation with the smallest D(θ).</strong> Try 45°. The first mint tip gets closer to its blue partner. What happens to the second one? See if you can find an angle that beats 0°.</p>
+<p>The plot starts at Muon’s choice, −M = I. The mint arrows show the candidate update −M′. Try turning the mint arrows by 20°. The first tip gets closer to its target. What happens to the sum of the two squared gaps, D(θ)?</p>
 </article>
 <figure id="rotation-plot">
-<div class="legend"><span class="gradient">Gradient G</span><span class="candidate">Candidate M′</span><span class="muon">Best angle</span></div>
+<div class="legend"><span class="gradient">Negative gradient −G</span><span class="candidate">Update −M′</span><span class="muon">Best angle</span></div>
 <div class="lab">
 <svg id="vectors" viewBox="0 0 450 450" role="img" aria-label="Gradient arrows and candidate arrows joined by dashed segments"></svg>
 <div class="trial">
 <label class="candidate">Candidate angle · θ <output id="tv" for="t"></output><input id="t" type="range" min="-180" max="180" value="0"></label>
-<div class="row"><button id="diagonal">Try 45°</button><button id="best">Best angle</button></div>
+<div class="row"><button id="diagonal">Try 20°</button><button id="best">Best angle</button></div>
 </div>
 <div class="loss">
 <div class="caption">Sum of squared tip distances</div>
@@ -317,14 +326,27 @@ details .tex{font-size:17px}
 </div>
 </figure>
 <article>
-<p>At 0°, the squared distances add up to 2 + 2 = 4. At 45°, the second tip moves far enough away to bring the total to about 6.34. The predicted drop in loss shrinks from 4η to about 2.83η.</p>
-<p>Why do distance and loss agree on the best angle? Start with the predicted change in loss for a candidate M′. Notice the sum of matching products.</p>
-<div class="tex">\Delta L\approx-\eta\,\muon{\sum_{i,j}g_{ij}m'_{ij}}</div>
-<p>Each dashed segment contributes two squared coordinate differences. Expand all four squares and the same sum appears again.</p>
-<div class="tex compact">\begin{aligned}D(\theta)&=\sum_{i,j}(g_{ij}-m'_{ij})^2\\&=\sum_{i,j}g_{ij}^2+\sum_{i,j}(m'_{ij})^2\\&\quad-2\,\muon{\sum_{i,j}g_{ij}m'_{ij}}\\[4pt]&=\underbrace{\lVert G\rVert_F^2+2}_{\text{fixed}}-2\,\muon{\sum_{i,j}g_{ij}m'_{ij}}.\end{aligned}</div>
-<p>G is fixed, and the two unit columns of M′ contribute 1 + 1 = 2 at every angle. Only the sum of matching products changes. Increasing it lowers both D(θ) and the predicted change in loss, since its coefficients are −2 and −η. So <strong>the closest rotation gives the largest predicted drop in loss.</strong></p>
+<p>At 0°, the squared gaps add up to 5 + 2 = 7. At 20°, the total rises to about 7.60. The predicted drop in loss shrinks from 5 to about 4.70.</p>
+<details>
+<summary>How do we write the rotation and the constraint in matrix form?</summary>
+<p>At η = 1, a candidate update −M′ is a rotation by θ. Its columns are the two mint arrows.</p>
+<div class="tex compact">\muon{-M'=R(\theta)=\begin{bmatrix}\cos\theta&-\sin\theta\\\sin\theta&\cos\theta\end{bmatrix}}</div>
+<p>Each column has squared length <span class="eq">\cos^2\theta+\sin^2\theta=1</span>. Their dot product is zero because the two terms cancel.</p>
+<div class="tex compact">-\cos\theta\sin\theta+\sin\theta\cos\theta=0</div>
+<p>These lengths and dot products give us M′ᵀM′ = I. Reflections also satisfy this constraint. The appendix shows <a href="#reflections">why a rotation wins for these gradients</a>.</p>
+<div class="tex compact">D(\theta)=\lVert -G-R(\theta)\rVert_F^2</div>
+<p>Since both columns of M have length one, the update ΔW = −ηM has length S = η√2. With η fixed, the same distance argument applies. Let’s substitute −ηM into the squared distance.</p>
+<div class="tex compact">\begin{aligned}
+\lVert\Delta W+G\rVert_F^2&=\lVert G-\eta M\rVert_F^2\\
+&=\lVert G\rVert_F^2+2\eta^2\\
+&\quad-2\eta\sum_{i,j}g_{ij}m_{ij}.
+\end{aligned}</div>
+<p>For any positive η, the same M wins because it maximizes the sum of matching products. At η = 1 this gives the following problem.</p>
+<div class="tex objective compact">\begin{aligned}\underset{M}{\text{minimize}}\quad &\lVert G-M\rVert_F^2\\[3pt]\text{subject to}\quad &M^\top M=I\end{aligned}</div>
+</details>
 <h2 id="minimizing">Muon’s M matches the rotation in G</h2>
-<p>Our original G stretches the plane without rotating it. In the <button id="rotate45" aria-controls="gradient-controls">45° example below</button>, both gradient arrows have turned by φ = 45°. Move the candidate angle θ away from 45° and watch what happens to D(θ).</p>
+<p>So far we’ve drawn −G and the update −M. Reverse both sets of arrows and the distances stay the same. From here on, let’s work directly with G and M, measuring θ as the angle of the candidate M′.</p>
+<p>Keep the same stretch and vary the rotation in G. In the <button id="rotate45" aria-controls="gradient-controls">45° example below</button>, G has a rotation of φ = 45°. Move θ away from 45° and watch what happens to D(θ).</p>
 </article>
 <figure id="gradient-controls">
 <div class="legend"><span class="gradient">Gradient G</span><span class="candidate">Candidate M′</span><span class="muon">Muon M</span></div>
@@ -347,7 +369,7 @@ details .tex{font-size:17px}
 <div class="inputs" role="group" aria-labelledby="inputs-title">
 <h4 id="inputs-title">Change the stretch P</h4>
 <div class="parameters">
-<label>First diagonal · a <output id="av"></output><input type="range" id="a" min=".1" max="3" step=".05" value="2"></label>
+<label>First diagonal · a <output id="av"></output><input type="range" id="a" min=".1" max="3" step=".05" value="3"></label>
 <label>Off-diagonal · b <output id="bv"></output><input id="b" type="range" min="-1.95" max="1.95" step=".05" value="1"></label>
 <label>Second diagonal · d <output id="dv"></output><input id="d" type="range" min=".1" max="3" step=".05" value="2"></label>
 </div>
@@ -403,15 +425,15 @@ D(\theta)&=a^2+d^2+2b^2\\
 <p>The last step uses the symmetry of P. To recover P, we need the symmetric positive definite matrix that gives GᵀG when multiplied by itself. This is the matrix square root.</p>
 <div class="tex">P=(G^\top G)^{1/2}</div>
 <p>For our original gradient, we can check the square root by multiplying the two factors below.</p>
-<div class="tex ">G^\top G=\begin{bmatrix}5&4\\4&5\end{bmatrix}=\begin{bmatrix}2&1\\1&2\end{bmatrix}\begin{bmatrix}2&1\\1&2\end{bmatrix}</div>
-<p>Here the square root is G itself, so P = G. In general, when both stretch factors are positive, P has an inverse. Multiplying G on the right by that inverse removes the stretch and leaves the rotation.</p>
+<div class="tex ">G^\top G=\begin{bmatrix}10&5\\5&5\end{bmatrix}=\begin{bmatrix}3&1\\1&2\end{bmatrix}\begin{bmatrix}3&1\\1&2\end{bmatrix}</div>
+<p>The matrix on the right is −G multiplied by itself. Since −G is symmetric and positive definite, P = −G. In general, when both stretch factors are positive, P has an inverse. Multiplying G on the right by that inverse removes the stretch and leaves the rotation.</p>
 <div class="tex compact">\boxed{\muon{M=Q}=GP^{-1}=G(G^\top G)^{-1/2}}</div>
-<p>For our gradient, M = GG⁻¹ = I. That’s why the horizontal and vertical axes won in the first rotation plot.</p>
+<p>For our original gradient, M = G(−G)⁻¹ = −I. At η = 1 the update is therefore −M = I, exactly the two axes we saw in the plot.</p>
 <h2 id="output-change">How does the input direction affect the output change?</h2>
 <p>So far we’ve looked at the weights. Now I want to go back to our layer, y = Wx. Give it the same input x before and after a weight update. How much does the output change?</p>
 <div class="tex compact">\Delta y=(W+\Delta W)x-Wx=\Delta W x</div>
 <div class="tex compact">\begin{aligned}\text{SGD}\quad &\sgd{\Delta y=-\eta Gx}\\[3pt]\text{Muon}\quad &\muon{\Delta y=-\eta Mx}\end{aligned}</div>
-<p>Now let’s hold each weight update fixed and vary only x. I’ve set η = 1 for both optimizers so we can see how G and M act on the same unit input. The minus sign reverses each transformed arrow.</p>
+<p>For this experiment, let’s use a gradient with equal diagonal entries so we can compare the two diagonals by eye. Hold each weight update fixed and vary only x. I’ve set η = 1 for both optimizers so we can see how G and M act on the same unit input. The minus sign reverses each transformed arrow.</p>
 <p>Drag the tip labeled x toward the upper right, then the lower right. You can also tab to the plot and use the arrow keys. Watch the <strong>Length</strong> column. Which output change stays the same length?</p>
 </article>
 <figure id="output-map">
@@ -438,7 +460,7 @@ D(\theta)&=a^2+d^2+2b^2\\
 <figcaption id="map-caption"></figcaption>
 </figure>
 <article>
-<p>For our original G, the tip of the SGD arrow traces an ellipse. On the upper-right diagonal, the two input coordinates are equal. The gradient columns reinforce each other, giving an output change of length 3. On the lower-right diagonal, the coordinates are equal and opposite. The columns partly cancel, and the length drops to 1.</p>
+<p>With the settings shown initially, the tip of the SGD arrow traces an ellipse. On the upper-right diagonal, the two input coordinates are equal. The gradient columns reinforce each other, giving an output change of length 3. On the lower-right diagonal, the coordinates are equal and opposite. The columns partly cancel, and the length drops to 1.</p>
 <p>The tip of the Muon arrow stays on the unit circle. To see why, remember that MᵀM = I.</p>
 <div class="tex compact">\lVert Mx\rVert^2=x^\top M^\top Mx=x^\top x=\lVert x\rVert^2</div>
 <p>This holds for every input x. Since M preserves length, <strong>the learning rate alone sets the scale of Muon’s output change relative to the input.</strong></p>
@@ -448,9 +470,9 @@ D(\theta)&=a^2+d^2+2b^2\\
 <p>That gap can make it harder to find a learning rate that keeps training stable in one direction while making progress in another. Muon removes this difference in scale at the layer’s output.</p>
 <h2 id="conclusion">Putting it all together</h2>
 <p>Let’s return to the question we started with. Given a gradient G and a fixed step length, how should we distribute that step across the weights to get the biggest predicted drop in loss?</p>
-<p>In our example, SGD and Muon share the same objective. Both seek to minimize the predicted change in loss over the steps they can take.</p>
+<p>Both optimizers seek the biggest predicted drop in loss. At a fixed step length, that means choosing the allowed update closest to −G.</p>
 <div class="tex">\boxed{\min_{\Delta W}\sum_{i,j}g_{ij}\,\Delta w_{ij}}</div>
-<p><strong>SGD</strong> can take a step of that length in any direction. The best step points directly opposite G, so each weight changes in proportion to its negative gradient.</p>
+<p><strong>SGD</strong> can take a step of that length in any direction. The closest update is a rescaled copy of −G. That’s why every weight changes in proportion to its negative gradient.</p>
 <div class="tex">\sgd{\Delta W=-\eta G}</div>
 <p><strong>Muon</strong> keeps the size of the output change proportional to the input length, regardless of its direction, by requiring the columns of its direction matrix M to be orthogonal unit vectors. Among all such matrices, Muon picks the one that gives the largest predicted drop in loss. Geometrically, this is equivalent to finding the matrix closest to G, measured by the sum of squared distances between corresponding column tips.</p>
 <div class="tex">\muon{\Delta W=-\eta M}</div>
@@ -461,6 +483,41 @@ D(\theta)&=a^2+d^2+2b^2\\
 <section id="appendix">
 <article>
 <h2>Appendix</h2>
+<details class="appendix" id="step-circle"><summary>SGD with two weights on a unit circle</summary>
+<p>Here the arrows show the actual weight changes, including the minus sign. For a simple two-weight example, hold the second row of W fixed and give the first row a step of length 1. The two gradients are 2 and 1, so we’d expect the first weight to move twice as far as the second.</p>
+<div class="tex">\begin{aligned}\underset{\Delta w_{11},\,\Delta w_{12}}{\text{minimize}}\quad &2\Delta w_{11}+\Delta w_{12}\\[4pt]\text{subject to}\quad &(\Delta w_{11})^2+(\Delta w_{12})^2=1\end{aligned}</div>
+<p>Every point on the circle is a possible step. Go straight left to (−1, 0) and the predicted change in loss is −2. Go straight down to (0, −1) and it’s only −1.</p>
+<p><strong>Can you get below −2?</strong> Drag the gold point down from (−1, 0) along the circle, or use the step angle slider. Watch the predicted change in loss as you approach the optimal step.</p>
+<figure id="step-demo">
+<svg id="step-plot" viewBox="0 0 340 340" role="img" aria-label="Unit circle of possible steps">
+<g id="levels"></g>
+<path d="M12 170H328 M170 12V328" stroke="var(--axis)"/>
+<circle id="step-ring" cx="170" cy="170" r="124" fill="none" stroke="var(--axis)" stroke-width="2"/>
+<g id="optimum"></g><g id="choice"></g>
+<g font-size="18" font-style="italic" fill="var(--ink)" stroke="var(--surface)" stroke-width="4" paint-order="stroke"><text x="338" y="158" text-anchor="end">Δw₁₁</text><text x="180" y="18">Δw₁₂</text></g>
+</svg>
+<div>
+<label class="trial-step">Step angle from horizontal <output id="step-degrees" for="step-angle"></output><input type="range" id="step-angle" min="0" max="360" step="0.1" value="180"></label>
+<div class="caption">Your step <span class="eq">(\Delta w_{11},\Delta w_{12})</span></div>
+<div id="your-step" class="math candidate"></div>
+<div class="caption">Predicted change in loss</div>
+<div class="math candidate" id="step-expression"></div>
+<div class="results" aria-live="polite">
+<div class="caption">Optimal step <span class="eq">(\Delta w_{11},\Delta w_{12})</span></div>
+<div class="math sgd" id="step-coords"></div>
+<div class="caption">Smallest predicted change</div>
+<div class="math sgd" id="step-min"></div>
+</div>
+<div class="gradient-pair"><label>Gradient g₁₁ <output id="guv" for="gu"></output><input type="range" id="gu" min="-3" max="3" step=".1" value="2"></label>
+<label>Gradient g₁₂ <output id="gvv" for="gv"></output><input type="range" id="gv" min="-3" max="3" step=".1" value="1"></label>
+</div>
+</div>
+<figcaption id="step-caption"></figcaption>
+</figure>
+<p>For the gradient (2, 1), the best step points in the direction (−2, −1). Divide by its length to put the tip on the unit circle.</p>
+<div class="tex">(\Delta w_{11},\Delta w_{12})=\frac{(-2,-1)}{\sqrt{5}}</div>
+<p>The predicted change is −√5 ≈ −2.236, so we did beat −2. Notice the 2-to-1 split. Try swapping the two gradient values and watch which weight moves farther.</p>
+</details>
 <details class="appendix" id="polar">
 <summary>Splitting G into a rotation and a stretch</summary>
 <p>Every real matrix G has a <strong>polar decomposition</strong> G = QP. Let’s unpack what those two factors do in our 2 × 2 example.</p>
@@ -468,8 +525,8 @@ D(\theta)&=a^2+d^2+2b^2\\
 <p>Read Gx from right to left. In our 2D examples, <b class="stretch">P</b> scales x along two orthogonal axes. It’s symmetric and positive definite, so both scale factors are positive. Then <b class="muon">Q</b> rotates the result without changing its length. <strong>Muon’s exact orthogonalization keeps the rotation Q and discards the stretch P, giving M = Q.</strong></p>
 <p>Writing ᵀ for transpose (swap rows and columns) and I for the identity matrix, we can express the two column requirements on Q and the symmetry of P in one line.</p>
 <div class="tex ">\muon{Q^\top Q=I},\qquad \stretch{P^\top=P}</div>
-<p>How do we know Q is a rotation here? Our starting G has determinant 3. Rotating it leaves that unchanged, and all the stretch settings in the plot keep <span class="eq">ad-b^2>0</span>. Since <span class="eq">\det G=\det Q\,\det P</span> and both G and P have positive determinants, the orthogonal factor Q has determinant +1.</p>
-<p>For the gradient in the SGD example, P stretches along the two diagonals by factors of 3 and 1. There’s no rotation left to apply, so Q = I.</p>
+<p>How do we know Q is a rotation here? Our starting G has determinant 5. Rotating it leaves that unchanged, and all the stretch settings in the plot keep <span class="eq">ad-b^2>0</span>. Since <span class="eq">\det G=\det Q\,\det P</span> and both G and P have positive determinants, the orthogonal factor Q has determinant +1.</p>
+<p>In the output plot’s initial example, P stretches along the two diagonals by factors of 3 and 1. There’s no rotation left to apply, so Q = I.</p>
 </details>
 <details class="appendix" id="reflections">
 <summary>Could a reflection beat the best rotation?</summary>
@@ -543,7 +600,7 @@ function matrix(name,u,v,c){
 function renderOriginal(){
  updateTracks(['t'])
  $('tv').textContent=fmt(val('t'))+'°'
- drawRotation(2,1,2,0,val('t'),'')
+ drawRotation(3,1,2,0,val('t'),'')
 }
 function renderGradient(){
  const a=val('a'),d=val('d'),limit=(Math.ceil(Math.sqrt(a*d)*20-1e-8)-1)/20
@@ -560,20 +617,20 @@ function drawRotation(a,b,d,phi,t,prefix){
  const plot=plane(prefix+'vectors',[225,225],194/Math.max(1.35,...g.map(len)),true)
  for(let i of [0,1])plot.join(g[i],candidate[i],grey,'5 4',2)
  const sub=['₁','₂']
- g.forEach((v,i)=>plot.arrow(v,gradientColor,'g'+sub[i],2.8))
+ g.forEach((v,i)=>plot.arrow(v,gradientColor,(prefix?'g':'−g')+sub[i],2.8))
  function drawPair(pair,color,name){
-  pair.forEach((v,i)=>plot.arrow(v,color,name+sub[i],2.6))
+  pair.forEach((v,i)=>plot.arrow(v,color,name+sub[i],2.6,1,prefix?0:(i===0?18:-18)))
   const [u,v]=pair.map(p=>mul(p,.13))
   for(let p of [u,v])plot.join(p,add(u,v),color,'',1.6)
  }
  if(prefix)drawPair(q,muonColor,'m')
- if(!prefix||gap)drawPair(candidate,candidateColor,'m′')
+ if(!prefix||gap)drawPair(candidate,candidateColor,prefix?'m′':'−m′')
  if(prefix&&!gap)$('trialv').textContent=fmt(t)+'° · M′ = M'
  plot.end()
  let C=a*a+2*b*b+d*d+2,K=2*(a+d),D=C-K*Math.cos(rad(gap))
  panel('score').textContent='D('+fmt(t)+'°) = '+fmt(D,4)
- panel('predicted').textContent='Predicted ΔL ≈ '+fmt((D-C)/2,4)+'η'
- panel('min').innerHTML='<span>Best angle '+fmt(phi)+'°  ·  Min D = '+fmt(C-K,4)+'</span><span>Predicted ΔL ≈ '+fmt(-K/2,3)+'η</span>'
+ panel('predicted').textContent='Predicted ΔL ≈ '+fmt((D-C)/2,4)+(prefix?'η':'')
+ panel('min').innerHTML='<span>Best angle '+fmt(phi)+'°  ·  Min D = '+fmt(C-K,4)+'</span><span>Predicted ΔL ≈ '+fmt(-K/2,3)+(prefix?'η':'')+'</span>'
  const pt=i=>[216+i*0.88,136-116*(C-K*Math.cos(rad(i-phi)))/(C+K)]
  let path=''
  for(let i=-180;i<=180;i++)path+=(i===-180?'M':'L')+pt(i).join(' ')
@@ -587,6 +644,46 @@ function drawRotation(a,b,d,phi,t,prefix){
  let [X,Y]=pt(t)
  panel('curve').innerHTML=chart+'<path d="'+path+'" fill="none" stroke="'+ink+'" stroke-width="1.8"/><circle cx="'+pt(phi)[0]+'" cy="'+pt(phi)[1]+'" r="7.5" '+(prefix?'fill="'+muonColor+'"':'fill="var(--surface)" stroke="var(--muon-text)" stroke-width="2"')+'/>'+line([X,Y],[X,136],candidateColor,2,'4 3')+'<circle cx="'+X+'" cy="'+Y+'" r="4" fill="'+candidateColor+'" stroke="var(--surface)" stroke-width="1.5"/>'
 }
+const splitIds=['share','offset1','offset2']
+function drawSplit(){
+ const g1=[-3,-1],g2=[-1,-2],share=val('share')/300
+ const step=(g,fraction,angle)=>mul(unit(Math.atan2(g[1],g[0])*180/Math.PI+angle),-Math.sqrt(2*fraction))
+ const dw1=step(g1,share,val('offset1')),dw2=step(g2,1-share,val('offset2'))
+ const dot=(u,v)=>u[0]*v[0]+u[1]*v[1]
+ const predicted=dot(g1,dw1)+dot(g2,dw2)
+ const distance=len(add(g1,dw1))**2+len(add(g2,dw2))**2
+ const optimum=-Math.sqrt(30)
+ const origin=[138,275],scale=88
+ const plot=plane('split-plane',origin,scale)
+ const rings=[]
+ for(const [g,dw,index] of [[g1,dw1,'₁'],[g2,dw2,'₂']]){
+  const target=mul(g,-1),best=mul(target,Math.sqrt(2/15))
+  plot.arrow(target,gradientColor,'−g'+index,2.8)
+  plot.join(target,dw,grey,'5 4',1.9)
+  plot.arrow(dw,sgdColor,'Δw'+index,2.6,1,index==='₁'?22:-22)
+  rings.push('<circle cx="'+(origin[0]+scale*best[0])+'" cy="'+(origin[1]-scale*best[1])+'" r="7" fill="none" stroke="var(--sgd-text)" stroke-width="2"/>')
+ }
+ plot.end()
+ $('split-plane').insertAdjacentHTML('beforeend',rings.join(''))
+ updateTracks(splitIds)
+ $('share-value').textContent=fmt(100*share,2)+'%'
+ $('share').setAttribute('aria-valuetext',$('share-value').textContent)
+ for(const id of splitIds.slice(1))$(id+'-value').textContent=val(id)+'°'
+ $('split-budget').textContent='‖Δw₁‖² + ‖Δw₂‖² = '+fmt(2*share,3)+' + '+fmt(2*(1-share),3)+' = 2'
+ $('split-distance').textContent=fmt(distance,4)
+ $('split-loss').textContent='≈ '+fmt(predicted,4)
+ $('split-min').textContent=fmt(optimum,4)
+ const excess=Math.max(0,predicted-optimum)
+ $('split-gap').textContent=excess<1e-10?'0':excess<.0001?'< 0.0001':'+'+fmt(excess,4)
+ $('split-caption').textContent='−g₁ = (3, 1),  −g₂ = (1, 2)    ·    ‖Δw₁‖ = '+fmt(len(dw1),3)+'    ·    ‖Δw₂‖ = '+fmt(len(dw2),3)
+}
+for(const id of splitIds)$(id).oninput=drawSplit
+$('split-equal').onclick=()=>{$('share').value=150;drawSplit()}
+$('split-reset').onclick=()=>{
+ for(const id of splitIds)$(id).value=$(id).defaultValue
+ drawSplit()
+}
+drawSplit()
 function drawStep(){
  const a=val('gu'),b=val('gv'),length=Math.hypot(a,b)
  updateTracks(['gu','gv','step-angle'])
@@ -638,7 +735,7 @@ circlePlot.onpointermove=e=>{if(circlePlot.hasPointerCapture(e.pointerId))choose
 $('gu').oninput=$('gv').oninput=$('step-angle').oninput=drawStep
 drawStep()
 $('t').oninput=renderOriginal
-$('diagonal').onclick=()=>{$('t').value=45;renderOriginal()}
+$('diagonal').onclick=()=>{$('t').value=20;renderOriginal()}
 $('best').onclick=()=>{$('t').value=0;renderOriginal()}
 for(const id of ['trial','a','b','d'])$(id).oninput=renderGradient
 $('phi').oninput=$('match').onclick=()=>{$('trial').value=$('phi').value;renderGradient()}
