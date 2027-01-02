@@ -2,7 +2,7 @@
 
 [Read the articles on GitHub Pages](https://erbenmo.github.io/erben-writing/)
 
-- [How do SGD and Muon choose a weight update?](https://erbenmo.github.io/erben-writing/Muon.html)
+- [How do SGD, Muon and Adam turn a gradient into a weight update?](https://erbenmo.github.io/erben-writing/Muon.html)
 - [Understanding AUROC by Counting Pairs](AUROC%20is%20actually%20counting%20cells%20in%20matrix.md)
 - [Learning Strength from Relative Comparisons](Learning%20Strength%20from%20Relative%20Comparisons.md)
 - [When Being Right a Lot Makes You a Worse Predictor](When%20Are%20Right%2C%20A%20Lot%20Makes%20You%20a%20Worse%20Predictor.md)

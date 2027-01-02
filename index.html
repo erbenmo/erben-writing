@@ -29,7 +29,7 @@ layout: null
   <main>
     <h1>Erben’s writing</h1>
     <ul>
-      <li><a href="Muon.html">How do SGD and Muon choose a weight update?</a></li>
+      <li><a href="Muon.html">How do SGD, Muon and Adam turn a gradient into a weight update?</a></li>
       {% assign articles = site.pages | where: "layout", "article" | sort: "title" %}
       {% for article in articles %}
       <li><a href="{{ article.url | relative_url | escape }}" lang="{{ article.lang | default: 'en' | escape }}">{{ article.title | escape }}</a></li>
