@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>How SGD, Muon and Adam turn gradients into weight updates</title>
+<title>How do optimizers like SGD, Muon and Adam update weights?</title>
 <style>
 *{box-sizing:border-box}
 :root{--ink:#393631;--gray:#716b64;--line:#e3ddd3;--paper:#fffefa;--rose:#db899d}
@@ -260,6 +260,7 @@ figure{margin:20px 0 26px}
 #fit .fitViews>div+div{border-left:1px solid var(--line)}
 #fit svg{width:100%;max-width:360px;display:block;margin:5px auto}
 #fit svg text{paint-order:stroke;stroke:#fffefb;stroke-width:4px}
+#fit .fitViews .gradient{--tint:#edf6fc}
 #fit .fitMetric{background:var(--tint);margin:10px 5px 0;padding:8px 2px;border-radius:4px;font-variant-numeric:tabular-nums}
 #fit .fitMetric b{display:block;font-size:clamp(14px,2vw,18px)}
 #fit .fitMetric small{display:block;margin-top:2px}
@@ -271,8 +272,16 @@ figure{margin:20px 0 26px}
  #fit .fitViews>div{font-size:12px;padding:9px 2px}
  #fit .fitViews>div.muon{border-left:0}
 }
-#bench svg{display:block;width:100%;font:14px system-ui}
-#bench .narrow{display:none}
+#lossChart{font:14px/1.4 system-ui;font-variant-numeric:tabular-nums}
+#lossChart svg{display:block;width:100%;touch-action:pan-y;cursor:crosshair}
+#lossChart .views{display:flex;flex-wrap:wrap;gap:6px;padding:12px 8px;justify-content:center}
+#lossChart button{font-size:13px;padding:6px 10px}
+#lossChart button[aria-pressed=true]{background:#ebf8f1;border-color:#69b694;color:#287457}
+#lossReadout{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:4px;padding:10px 2px;border-block:1px solid var(--line)}
+#lossReadout span{color:var(--dark,var(--gray))}
+#lossReadout b{display:block}
+#lossChart input{display:block;width:92%;margin:0 auto 10px;--rose:#287457}
+@media(max-width:480px){#lossChart{font-size:12px}#lossChart button{font-size:12px;padding:5px}}
 #bench table{width:100%;border-collapse:collapse;font:14px/1.55 system-ui;font-variant-numeric:tabular-nums}
 #bench th,#bench td{padding:10px 5px;text-align:right;border-bottom:1px solid var(--line)}
 #bench th:first-child{text-align:left}
@@ -280,8 +289,6 @@ figure{margin:20px 0 26px}
 #bench tbody th{color:var(--dark)}
 #bench details p{font-size:16px}
 @media(max-width:600px){
- #bench .wide{display:none}
- #bench .narrow{display:block;font-size:12px}
  #bench table{font-size:clamp(10px,3vw,13px)}
  #bench th,#bench td{padding:8px 2px}
  #bench thead th{max-width:22vw}
@@ -289,15 +296,15 @@ figure{margin:20px 0 26px}
 </style><main>
 
 <header class="lead">
-<h1>How do SGD, Muon and Adam turn a gradient into a weight update?</h1>
+<h1>How do optimizers like SGD, Muon and Adam update weights?</h1>
 <p>When I started reading about Muon, I had a question about SGD. If the negative gradient points in the direction of steepest descent, why would I want to move the weights any other way?</p>
-<p>I’ll use the same gradient for SGD, Muon and Adam so we can compare which weights they change and by how much.</p>
+<p>To find out, I drew the weight updates as arrows and changed one column of the gradient at a time. With SGD, one arrow followed along. With Muon, all three could turn. In the simplified version of Adam I used, the arrow sometimes stayed put, then jumped to a new direction.</p>
 </header>
 <nav aria-label="Contents">
 <a href="#background">1. Computing the gradient</a>
 <a href="#step">2. Why distance to −G predicts the drop in loss</a>
 <a href="#directions">3. How do the three optimizers choose an update?</a>
-<a href="#effects">4. How does a weight update change the output?</a>
+<a href="#effects">4. Three case studies of Δy</a>
 <a href="#polar">5. How Muon finds the closest orthogonal matrix</a>
 <a href="#training">6. Training a GPT on 100M tokens</a>
 <a href="#conclusion">7. Takeaways</a>
@@ -420,64 +427,18 @@ D&=\sum_j\lVert\Delta\mathbf w_j-(-\mathbf g_j)\rVert^2\\
 <div class="scene adam"><b>Adam · ΔW</b><canvas id="adamColumns" tabindex="0" aria-label="Negative gradient and Adam columns. Drag or use arrow keys to rotate all views."></canvas><small class="demoCaption" hidden>Δw₁ snaps to a new diagonal when a coordinate changes sign.</small></div>
 </div>
 <figcaption>Drag a blue tip to change the gradient, or drag the background to rotate all three views.</figcaption></figure>
-<section id="effects" class="chapter"><h2>4. How does a weight update change the output?</h2></section>
+<section id="effects" class="chapter"><h2>4. Three case studies of Δy</h2></section>
 <div class="prose">
-<h3>How far does the output move?</h3>
-<p><strong>With an orthogonal Muon update, ‖Δy‖ = η‖x‖ for every input.</strong> At η = 1, the output change has exactly the same length as x. With SGD and Adam, turning x without changing its length can make the output move several units or barely move at all.</p>
-<p>We can measure that movement by comparing the layer’s predictions for the same x before and after the update.</p>
+<p>I wanted to see what Muon’s orthogonal arrows mean for individual predictions. I’ll start with a feature that barely shows up in training, then look at the direction and length of the output change.</p>
+<p>In each case I’ll compare the same input x before and after one weight update. The difference between those predictions is Δy. We’ll keep using plain SGD, an orthogonal Muon update and Adam’s sign approximation.</p>
 <div class="tex">\begin{aligned}\Delta y&=(W+\Delta W)x-Wx\\
-&=\Delta W x\\
-&=x_1\Delta\mathbf w_1+x_2\Delta\mathbf w_2+x_3\Delta\mathbf w_3\end{aligned}</div>
-<p>Each coordinate of x scales one column of ΔW. Depending on x, the three arrows can reinforce each other or nearly cancel.</p>
-<p>To isolate the effect of direction, I kept x at length 1. For Adam and SGD, I found the inputs that gave the smallest and largest output changes.</p>
-<p>Read across a row to see how far each optimizer moves the output for the same x. With η = 1, every green bar ends at 1. Below the table, each colored surface traces where the tip of Δy can land as x moves around the unit sphere.</p>
-</div>
-<figure class="ui">
-<div id="gainRange">
-<table>
-<caption>How far does the output move? ‖Δy‖ at η = 1</caption>
-<thead><tr><th scope="col">Unit input x</th><th scope="col" class="adam">Adam</th><th scope="col" class="sgd">SGD</th><th scope="col" class="muon">Muon</th></tr></thead>
-<tbody>
-<tr><th scope="row"><button class="adam" id="weak">Adam min</button><span class="coords input" id="coords0"></span></th><td class="adam"><b id="value03"></b><span class="track" aria-hidden="true"><span class="fill" id="fill03"></span></span></td><td class="sgd"><b id="value01"></b><span class="track" aria-hidden="true"><span class="fill" id="fill01"></span></span></td><td class="muon"><b id="value02"></b><span class="track" aria-hidden="true"><span class="fill" id="fill02"></span></span></td></tr>
-<tr><th scope="row"><button class="adam" id="strong">Adam max</button><span class="coords input" id="coords1"></span></th><td class="adam"><b id="value13"></b><span class="track" aria-hidden="true"><span class="fill" id="fill13"></span></span></td><td class="sgd"><b id="value11"></b><span class="track" aria-hidden="true"><span class="fill" id="fill11"></span></span></td><td class="muon"><b id="value12"></b><span class="track" aria-hidden="true"><span class="fill" id="fill12"></span></span></td></tr>
-<tr><th scope="row"><button class="sgd" id="sv">SGD min</button><span class="coords input" id="coords2"></span></th><td class="adam"><b id="value23"></b><span class="track" aria-hidden="true"><span class="fill" id="fill23"></span></span></td><td class="sgd"><b id="value21"></b><span class="track" aria-hidden="true"><span class="fill" id="fill21"></span></span></td><td class="muon"><b id="value22"></b><span class="track" aria-hidden="true"><span class="fill" id="fill22"></span></span></td></tr>
-<tr><th scope="row"><button class="sgd" id="sgdStrong">SGD max</button><span class="coords input" id="coords3"></span></th><td class="adam"><b id="value33"></b><span class="track" aria-hidden="true"><span class="fill" id="fill33"></span></span></td><td class="sgd"><b id="value31"></b><span class="track" aria-hidden="true"><span class="fill" id="fill31"></span></span></td><td class="muon"><b id="value32"></b><span class="track" aria-hidden="true"><span class="fill" id="fill32"></span></span></td></tr>
-</tbody></table>
-<p>The tick marks a length of 1. Input coordinates are rounded. Select any min or max to see that input below.</p>
-</div>
-<div class="layout">
-<div class="scene"><b>Output change · Δy</b>
-<canvas id="view" tabindex="0" aria-label="Drag x to change the input. Drag the background or use arrow keys to rotate all views."></canvas></div>
-<div class="controls">
-<div class="outputValues">
-<div class="input"><b>Input x</b><div class="matrix vector" id="inputX"></div></div>
-<div class="sgd"><b>SGD Δy</b><div class="matrix vector" id="y1"></div>
-<span>Gain <b id="gain1"></b></span><small>Reference</small></div>
-<div class="muon"><b>Muon Δy</b><div class="matrix vector" id="y2"></div>
-<span>Gain <b id="gain2"></b></span><small><span id="angle2"></span> from SGD</small></div>
-<div class="adam"><b>Adam Δy</b><div class="matrix vector" id="y3"></div>
-<span>Gain <b id="gain3"></b></span><small><span id="angle3"></span> from SGD</small></div>
-</div>
-<p id="note"></p>
-</div>
-</div>
-
-<figcaption>Gain is ‖Δy‖ / ‖x‖. This plot uses the same G as the column plots. <a href="#columns">Change the gradient above</a> to try another example.</figcaption></figure>
-<div class="prose">
-<p>A flat disk means some inputs produce no change at all. For example, if the first two columns of ΔW are identical, the input (1, −1, 0) subtracts one from the other.</p>
-<p>Why does Muon’s surface stay round? Its three update arrows are orthogonal, each of length η. After we scale them by the coordinates of x, the Pythagorean theorem gives us (ηx₁)² + (ηx₂)² + (ηx₃)² for the squared length of their sum. Here’s the same calculation using MᵀM = I.</p>
-<div class="tex">\begin{aligned}
-\lVert\Delta y\rVert^2&=\eta^2x^\top M^\top Mx\\
-&=\eta^2x^\top x\\
-\muon{\lVert\Delta y\rVert}&=\muon{\eta\lVert x\rVert}
-\end{aligned}</div>
-<p>Knowing the length of Δy still leaves one question. Did the prediction get any closer to the target?</p>
+&=\Delta W x\end{aligned}</div>
 </div>
 <section id="recipe">
-<h3>How does the training data mix affect each update?</h3>
-<p><strong>In this example, SGD corrects 1% of the error on the rare feature and 99% on the common one. Muon corrects both in full.</strong> Adam also reaches both targets with the inputs we start with.</p>
-<p>Let’s use two orthogonal inputs. Feature 1 is x = (1, 0)ᵀ and Feature 2 is x = (0, 1)ᵀ. Both predictions are off by one unit.</p>
-<p>In a batch of 100, we see Feature 1 once and Feature 2 99 times. Only one example asks for the first output to increase by 1. After averaging, SGD at η = 1 moves it by just 1/100, from 3 to 3.01. That’s 1% of the way to the target of 4.</p>
+<h3>Case 1. What if a feature appears only once in a training batch of 100?</h3>
+<p><strong>Feature 1 accounts for just 1% of the batch, but Muon still gives it the full correction it needs.</strong> The key is that its correction points in a direction orthogonal to the one the other 99 examples need.</p>
+<p>I’m using two orthogonal inputs. Feature 1, x = (1, 0)ᵀ, appears once. Feature 2, x = (0, 1)ᵀ, appears 99 times. Both predictions are off by one unit. The first needs to move right and the second needs to move up.</p>
+<p>Averaging the gradients shrinks the signal for Feature 1, but its direction is still there. At η = 1, SGD moves the first prediction 0.01 units to the right and the second 0.99 units up. Muon keeps both directions and gives each a full unit. Adam’s sign update also reaches both targets at 0°.</p>
 <h3>Inputs, weights and targets</h3>
 <p><strong>At 0°, each input picks out one column of W.</strong> For Feature 1, we want to move from (3, 1) to (4, 1). For Feature 2, we want to move from (1, 2) to (1, 3).</p>
 <div id="factoryInputs" class="group mathBox"></div>
@@ -503,7 +464,7 @@ D&=\sum_j\lVert\Delta\mathbf w_j-(-\mathbf g_j)\rVert^2\\
 </figure>
 <p id="factoryFinding" aria-live="polite"></p>
 <p>What if we turned up SGD’s learning rate enough to fix Feature 1? In the original batch we’d need η = 100 to turn a 0.01 correction into a full unit. Feature 2 would then move 99 units and overshoot its target by 98.</p>
-<p>Muon gets both right here because the two inputs are orthogonal and the corrections are orthogonal unit vectors too. Removing the frequency factors gives exactly the update we want. If the smaller gradient came from noise, the same rescaling could amplify that noise.</p>
+<p>What matters here is <em>why</em> the gradient for Feature 1 was small. We saw it only once, even though its prediction was just as far off. If that small gradient came from noise, giving it a full step could hurt.</p>
 <details><summary>How the batch gradient leads to each prediction</summary>
 <p class="pairTitle">Current predictions and ideal weights</p>
 <div id="factoryBefore" class="twins"></div>
@@ -527,12 +488,12 @@ D&=\sum_j\lVert\Delta\mathbf w_j-(-\mathbf g_j)\rVert^2\\
 </details>
 </section>
 <div class="prose">
-<h3>How closely can Muon and Adam match a direction?</h3>
-<p><strong>Muon can follow a pair of orthogonal unit vectors through any rotation.</strong> In 2D, Adam’s sign approximation can only choose among four diagonals when both coordinates are nonzero.</p>
-<p>Suppose the two columns of −G point at 20° and 110°. They’re already orthogonal and each has length 1. Muon keeps both directions. Adam picks 45° and 135°, missing each by 25°.</p>
+<h3>Case 2. How closely can Muon and Adam match the optimal update?</h3>
+<p><strong>Muon can point the first arrow in any direction as long as the second stays orthogonal to it.</strong> In 2D, Adam’s sign approximation chooses from the four corners of a square when both coordinates are nonzero.</p>
+<p>I’ll give each update arrow length 1. Suppose the columns of −G are already unit vectors at 20° and 110°. At this step length, −G gives the largest predicted drop in loss, so we can use it as our reference.</p>
 <div class="tex">-G=\begin{bmatrix}\cos20^\circ&-\sin20^\circ\\\sin20^\circ&\cos20^\circ\end{bmatrix}</div>
-<p>To compare just the directions, I’ve given both optimizers unit columns. For Muon that means setting η = 1. For Adam I’ve divided each sign vector by √2.</p>
-<p>The slider turns the two blue arrows together. The first stays in the upper right (+, +) and the second in the upper left (−, +). Neither pair of signs changes, so Adam’s arrows stay put.</p>
+<p>For x = (1, 0)ᵀ, the first arrow is Δy. For x = (0, 1)ᵀ, it’s the second. We can measure how closely each optimizer matches both output changes by adding up the two squared distances to the blue tips.</p>
+<p>SGD follows −G exactly at η = 1. Muon can match it too because the arrows are 90° apart. Adam picks the nearest corners at 45° and 135°. I’ve divided each corner vector by √2 so its length is also 1.</p>
 </div>
 <figure class="ui" id="fit">
 <div class="fitControls">
@@ -541,19 +502,64 @@ D&=\sum_j\lVert\Delta\mathbf w_j-(-\mathbf g_j)\rVert^2\\
 <div class="flex mini"><button id="fit20">20°</button><button id="fit45">45°</button><button id="fit80">80°</button></div>
 </div>
 <div class="fitViews">
-<div class="gradient"><b>Negative gradient −G</b><svg id="fitVectors" viewBox="0 0 300 168" role="img" aria-label="Negative gradient columns"></svg><span id="fitGAngles"></span></div>
-<div class="muon"><b>Muon</b><svg id="fitMuon" viewBox="0 0 300 168" role="img" aria-label="Muon directions"></svg><span id="fitMAngles"></span><div class="fitMetric"><b>Distance 0</b><small>0° error</small></div></div>
-<div class="adam"><b>Adam</b><svg id="fitAdam" viewBox="0 0 300 168" role="img" aria-label="Adam directions with gaps to the negative gradient"></svg><span>45° and 135°</span><div class="fitMetric" aria-live="polite" aria-atomic="true"><b>Distance <span id="fitDistance"></span></b><small id="fitError"></small></div></div>
+<div class="gradient"><b>SGD · −G</b><svg id="fitVectors" viewBox="0 0 300 168" role="img" aria-label="SGD updates equal the negative gradient columns"></svg><span id="fitGAngles"></span><div class="fitMetric"><b>Squared distance 0</b><small>0° error</small></div></div>
+<div class="muon"><b>Muon</b><svg id="fitMuon" viewBox="0 0 300 168" role="img" aria-label="Muon directions"></svg><span id="fitMAngles"></span><div class="fitMetric"><b>Squared distance 0</b><small>0° error</small></div></div>
+<div class="adam"><b>Adam</b><svg id="fitAdam" viewBox="0 0 300 168" role="img" aria-label="Adam directions with gaps to the negative gradient"></svg><span>45° and 135°</span><div class="fitMetric" aria-live="polite" aria-atomic="true"><b>Squared distance <span id="fitDistance"></span></b><small id="fitError"></small></div></div>
 </div>
-<figcaption>Every arrow has length one. The dotted lines in Adam’s plot connect its tips to the negative gradient tips. Distance is the sum of the two squared gaps.</figcaption>
+<figcaption>The dotted lines show the gaps between Adam’s tips and the blue tips. A squared distance of 0 means both arrows match exactly.</figcaption>
 </figure>
 <div class="prose">
-<p>At 45° and 135°, both blue arrows line up with Adam’s diagonals. The distance drops to zero.</p>
-<p>Adam can also be the closer fit. If both columns of −G point along the same diagonal, the sign update can match both directions. Muon has to keep its arrows 90° apart.</p>
+<p>As the blue arrows turn together, Muon follows them through every angle. Adam’s arrows stay at 45° and 135° because the signs never change over the slider’s range. Its squared distance starts at 0.3748, drops to zero at 45° and grows again as we turn past it.</p>
+<p>There’s a tradeoff. Adam can choose each corner independently. If both blue arrows point toward the same corner, Adam can match both directions. Muon still has to keep its arrows 90° apart.</p>
+</div>
+<div class="prose">
+<h3>Case 3. How large is Δy compared with x?</h3>
+<p><strong>At η = 1, Muon’s amplification factor stays at 1× as we turn x.</strong> For SGD and Adam, it depends on the direction of x. Let’s go back to the 3D example from Section 3.</p>
+<p>I measure amplification as ‖Δy‖ / ‖x‖. A factor of 2× means the output change is twice as long as the input. For the orthogonal Muon update, this ratio is exactly the learning rate η for every nonzero x.</p>
+<p>Each coordinate of x scales one column of ΔW. In three dimensions, we add up three arrows to get Δy.</p>
+<div class="tex">\Delta y=x_1\Delta\mathbf w_1+x_2\Delta\mathbf w_2+x_3\Delta\mathbf w_3</div>
+<p>Take the first row below. With the starting gradient, x = (0, 1, 1)ᵀ/√2 gives equal weight to the second and third columns of ΔW. In Adam’s sign approximation those columns are exact opposites, so they cancel. For that same x, SGD gives 1.176× and Muon gives 1×.</p>
+<p>Keeping the updates fixed and turning x takes Adam’s amplification from 0× to 2.562× and SGD’s from 0.877× to 2.409×. Muon stays at 1× throughout.</p>
+</div>
+<figure class="ui">
+<div id="gainRange">
+<table>
+<caption>Amplification factor ‖Δy‖ / ‖x‖ at η = 1</caption>
+<thead><tr><th scope="col">Unit input x</th><th scope="col" class="adam">Adam</th><th scope="col" class="sgd">SGD</th><th scope="col" class="muon">Muon</th></tr></thead>
+<tbody>
+<tr><th scope="row"><button class="adam" id="weak">Adam min</button><span class="coords input" id="coords0"></span></th><td class="adam"><b id="value03"></b><span class="track" aria-hidden="true"><span class="fill" id="fill03"></span></span></td><td class="sgd"><b id="value01"></b><span class="track" aria-hidden="true"><span class="fill" id="fill01"></span></span></td><td class="muon"><b id="value02"></b><span class="track" aria-hidden="true"><span class="fill" id="fill02"></span></span></td></tr>
+<tr><th scope="row"><button class="adam" id="strong">Adam max</button><span class="coords input" id="coords1"></span></th><td class="adam"><b id="value13"></b><span class="track" aria-hidden="true"><span class="fill" id="fill13"></span></span></td><td class="sgd"><b id="value11"></b><span class="track" aria-hidden="true"><span class="fill" id="fill11"></span></span></td><td class="muon"><b id="value12"></b><span class="track" aria-hidden="true"><span class="fill" id="fill12"></span></span></td></tr>
+<tr><th scope="row"><button class="sgd" id="sv">SGD min</button><span class="coords input" id="coords2"></span></th><td class="adam"><b id="value23"></b><span class="track" aria-hidden="true"><span class="fill" id="fill23"></span></span></td><td class="sgd"><b id="value21"></b><span class="track" aria-hidden="true"><span class="fill" id="fill21"></span></span></td><td class="muon"><b id="value22"></b><span class="track" aria-hidden="true"><span class="fill" id="fill22"></span></span></td></tr>
+<tr><th scope="row"><button class="sgd" id="sgdStrong">SGD max</button><span class="coords input" id="coords3"></span></th><td class="adam"><b id="value33"></b><span class="track" aria-hidden="true"><span class="fill" id="fill33"></span></span></td><td class="sgd"><b id="value31"></b><span class="track" aria-hidden="true"><span class="fill" id="fill31"></span></span></td><td class="muon"><b id="value32"></b><span class="track" aria-hidden="true"><span class="fill" id="fill32"></span></span></td></tr>
+</tbody></table>
+<p>The tick marks 1×, where Δy and x have equal length. Input coordinates are rounded. Select any min or max to see that input below.</p>
+</div>
+<div class="layout">
+<div class="scene"><b>Output change · Δy</b>
+<canvas id="view" tabindex="0" aria-label="Drag x to change the input. Drag the background or use arrow keys to rotate all views."></canvas></div>
+<div class="controls">
+<div class="outputValues">
+<div class="input"><b>Input x</b><div class="matrix vector" id="inputX"></div></div>
+<div class="sgd"><b>SGD Δy</b><div class="matrix vector" id="y1"></div>
+<span>Gain <b id="gain1"></b></span><small>Reference</small></div>
+<div class="muon"><b>Muon Δy</b><div class="matrix vector" id="y2"></div>
+<span>Gain <b id="gain2"></b></span><small><span id="angle2"></span> from SGD</small></div>
+<div class="adam"><b>Adam Δy</b><div class="matrix vector" id="y3"></div>
+<span>Gain <b id="gain3"></b></span><small><span id="angle3"></span> from SGD</small></div>
+</div>
+<p id="note"></p>
+</div>
+</div>
+
+<figcaption>Gain is ‖Δy‖ / ‖x‖. This plot uses the same G as the column plots. <a href="#columns">Change the gradient above</a> to try another example.</figcaption></figure>
+<div class="prose">
+<p>The surfaces trace where the tip of Δy can land. Adam’s flat disk in the starting example is a clue that a whole direction of input produces zero change. Muon’s sphere means the length stays the same as we turn x.</p>
+<p><strong>Exact cancellation like this gets much rarer in higher dimensions if the signs are independent and equally likely.</strong> For the two columns in our example to cancel, every sign in the third column has to be the opposite of its counterpart in the second. That’s a 1 in 8 chance in 3D and 1 in 2<sup>256</sup> in 256D.</p>
+<p>Real gradients can have correlated signs. Even when no two columns cancel exactly, some inputs can still produce much smaller output changes than others. With an orthogonal Muon update, equal-length inputs always give equal-length changes.</p>
 </div>
 <section class="chapter" id="polar"><h2>5. How Muon finds the closest orthogonal matrix</h2></section>
 <div class="prose">
-<p>In the last plot, Muon could match both blue arrows exactly because they were orthogonal unit vectors. What if one arrow is longer than the other and they meet at 60°?</p>
+<p>In <a href="#fit">Case 2</a>, Muon could match both blue arrows exactly because they were orthogonal unit vectors. What if one arrow is longer than the other and they meet at 60°?</p>
 <h3>The polar decomposition of G</h3>
 <p>Think of G as doing two things to a vector. First, P scales it along orthogonal axes. Each scale factor is positive, so P can stretch or shrink a direction without flipping it. Then Q rotates or reflects the result. For an invertible square G, this split into a symmetric positive definite P and an orthogonal Q is unique. It’s called the <strong>polar decomposition</strong>.</p>
 <div class="tex">\gradient{G}=\muon{Q}\stretch{P},\qquad Q^\top Q=I,\qquad P^\top=P</div>
@@ -657,8 +663,14 @@ D(\theta)&=a^2+d^2+2b^2\\
 <p><strong>Muon used 14.1% fewer tokens to match AdamW and 19.2% fewer to match SGD.</strong> On the GPU I used, both comparisons still took longer with Muon.</p>
 <p>I used AdamW throughout for the baseline. In the other two configurations, Muon or SGD with momentum updated the attention and MLP weight matrices. AdamW still handled the remaining parameters. I ran each selected configuration with the same three seeds and averaged the losses.</p>
 <h3>How many tokens did Muon need?</h3>
-<p>The plot zooms in on the last 30M tokens. Start at SGD’s last point on the right and follow the dashed line to the left. Muon reached that loss at about 80.8M tokens. It reached AdamW’s final loss at 85.9M.</p>
-<figure><svg class="wide" viewBox="0 0 710 328" role="img" aria-label="Mean monitoring loss over the last 30 million training tokens. Muon reaches SGD’s final loss at 80.8 million tokens and AdamW’s at 85.9 million."><text x="8" y="17" text-anchor="start" fill="#6a655e" font-weight="400">Monitoring loss · lower is better</text><text x="35" y="61.93" text-anchor="end" fill="#6a655e" font-weight="400">3.95</text><path d="M42 57.93H626" stroke="#e5e0d7"/><text x="35" y="105.14" text-anchor="end" fill="#6a655e" font-weight="400">3.90</text><path d="M42 101.14H626" stroke="#e5e0d7"/><text x="35" y="148.36" text-anchor="end" fill="#6a655e" font-weight="400">3.85</text><path d="M42 144.36H626" stroke="#e5e0d7"/><text x="35" y="191.57" text-anchor="end" fill="#6a655e" font-weight="400">3.80</text><path d="M42 187.57H626" stroke="#e5e0d7"/><text x="35" y="234.79" text-anchor="end" fill="#6a655e" font-weight="400">3.75</text><path d="M42 230.79H626" stroke="#e5e0d7"/><text x="35" y="278.0" text-anchor="end" fill="#6a655e" font-weight="400">3.70</text><path d="M42 274.0H626" stroke="#e5e0d7"/><text x="42.0" y="293" text-anchor="middle" fill="#6a655e" font-weight="400">70</text><text x="139.31" y="293" text-anchor="middle" fill="#6a655e" font-weight="400">75</text><text x="236.62" y="293" text-anchor="middle" fill="#6a655e" font-weight="400">80</text><text x="333.92" y="293" text-anchor="middle" fill="#6a655e" font-weight="400">85</text><text x="431.23" y="293" text-anchor="middle" fill="#6a655e" font-weight="400">90</text><text x="528.54" y="293" text-anchor="middle" fill="#6a655e" font-weight="400">95</text><text x="625.85" y="293" text-anchor="middle" fill="#6a655e" font-weight="400">100</text><text x="334.0" y="317" text-anchor="middle" fill="#6a655e" font-weight="400">Training tokens (millions)</text><polyline points="50.78,119.1 82.67,125.73 114.55,134.46 146.44,145.82 178.32,156.79 210.21,166.34 242.1,176.85 273.98,190.32 305.87,198.32 337.75,204.91 369.64,218.28 401.52,226.68 433.41,234.0 465.3,239.81 497.18,244.82 529.07,249.96 560.95,254.81 592.84,257.51 624.72,260.78 626.0,261.47" fill="none" stroke="#287457" stroke-width="2.5" stroke-linejoin="round"/><text x="633" y="265.47" text-anchor="start" fill="#287457" font-weight="650">Muon</text><polyline points="50.78,90.73 82.67,90.12 114.55,100.28 146.44,111.75 178.32,121.08 210.21,129.19 242.1,135.9 273.98,149.02 305.87,158.09 337.75,158.56 369.64,171.41 401.52,176.9 433.41,184.88 465.3,191.34 497.18,195.25 529.07,200.54 560.95,205.39 592.84,206.55 624.72,207.53 626.0,210.38" fill="none" stroke="#5058a4" stroke-width="2.5" stroke-linejoin="round"/><text x="633" y="214.38" text-anchor="start" fill="#5058a4" font-weight="650">AdamW</text><polyline points="50.78,45.63 82.67,51.47 114.55,54.31 146.44,69.73 178.32,82.28 210.21,92.4 242.1,96.18 273.98,113.93 305.87,122.56 337.75,127.36 369.64,142.53 401.52,151.41 433.41,156.25 465.3,164.71 497.18,168.13 529.07,173.03 560.95,179.2 592.84,178.52 624.72,178.16 626.0,180.82" fill="none" stroke="#a45631" stroke-width="2.5" stroke-linejoin="round"/><text x="633" y="184.82" text-anchor="start" fill="#a45631" font-weight="650">SGD</text><path d="M350.8 210.38H626" stroke="#5058a4" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="350.8" cy="210.38" r="4.5" fill="#287457" stroke="white" stroke-width="1.5"/><circle cx="626" cy="210.38" r="3.3" fill="#5058a4"/><text x="342.8" y="222.38" text-anchor="end" fill="#287457" font-weight="650">85.9M</text><path d="M251.49 180.82H626" stroke="#a45631" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="251.49" cy="180.82" r="4.5" fill="#287457" stroke="white" stroke-width="1.5"/><circle cx="626" cy="180.82" r="3.3" fill="#a45631"/><text x="243.49" y="192.82" text-anchor="end" fill="#287457" font-weight="650">80.8M</text></svg><svg class="narrow" viewBox="0 0 350 294" role="img" aria-label="Mean monitoring loss over the last 30 million training tokens. Muon reaches SGD’s final loss at 80.8 million tokens and AdamW’s at 85.9 million."><text x="8" y="17" text-anchor="start" fill="#6a655e" font-weight="400">Monitoring loss · lower is better</text><text x="35" y="58.29" text-anchor="end" fill="#6a655e" font-weight="400">3.95</text><path d="M42 54.29H287" stroke="#e5e0d7"/><text x="35" y="95.43" text-anchor="end" fill="#6a655e" font-weight="400">3.90</text><path d="M42 91.43H287" stroke="#e5e0d7"/><text x="35" y="132.57" text-anchor="end" fill="#6a655e" font-weight="400">3.85</text><path d="M42 128.57H287" stroke="#e5e0d7"/><text x="35" y="169.71" text-anchor="end" fill="#6a655e" font-weight="400">3.80</text><path d="M42 165.71H287" stroke="#e5e0d7"/><text x="35" y="206.86" text-anchor="end" fill="#6a655e" font-weight="400">3.75</text><path d="M42 202.86H287" stroke="#e5e0d7"/><text x="35" y="244.0" text-anchor="end" fill="#6a655e" font-weight="400">3.70</text><path d="M42 240.0H287" stroke="#e5e0d7"/><text x="42.0" y="259" text-anchor="middle" fill="#6a655e" font-weight="400">70</text><text x="123.65" y="259" text-anchor="middle" fill="#6a655e" font-weight="400">80</text><text x="205.29" y="259" text-anchor="middle" fill="#6a655e" font-weight="400">90</text><text x="286.94" y="259" text-anchor="middle" fill="#6a655e" font-weight="400">100</text><text x="164.5" y="283" text-anchor="middle" fill="#6a655e" font-weight="400">Training tokens (millions)</text><polyline points="45.68,106.87 59.06,112.56 72.44,120.06 85.81,129.83 99.19,139.26 112.57,147.46 125.94,156.5 139.32,168.08 152.7,174.96 166.07,180.62 179.45,192.11 192.83,199.33 206.2,205.62 219.58,210.62 232.96,214.92 246.33,219.33 259.71,223.5 273.09,225.83 286.46,228.64 287.0,229.23" fill="none" stroke="#287457" stroke-width="2.5" stroke-linejoin="round"/><text x="294" y="233.23" text-anchor="start" fill="#287457" font-weight="650">Muon</text><polyline points="45.68,82.48 59.06,81.96 72.44,90.68 85.81,100.55 99.19,108.57 112.57,115.53 125.94,121.3 139.32,132.58 152.7,140.38 166.07,140.78 179.45,151.82 192.83,156.54 206.2,163.4 219.58,168.95 232.96,172.31 246.33,176.86 259.71,181.03 273.09,182.03 286.46,182.87 287.0,185.32" fill="none" stroke="#5058a4" stroke-width="2.5" stroke-linejoin="round"/><text x="294" y="189.32" text-anchor="start" fill="#5058a4" font-weight="650">AdamW</text><polyline points="45.68,43.72 59.06,48.74 72.44,51.18 85.81,64.43 99.19,75.22 112.57,83.91 125.94,87.17 139.32,102.41 152.7,109.83 166.07,113.96 179.45,127.0 192.83,134.63 206.2,138.79 219.58,146.07 232.96,149.0 246.33,153.22 259.71,158.52 273.09,157.94 286.46,157.63 287.0,159.91" fill="none" stroke="#a45631" stroke-width="2.5" stroke-linejoin="round"/><text x="294" y="163.91" text-anchor="start" fill="#a45631" font-weight="650">SGD</text><path d="M171.55 185.32H287" stroke="#5058a4" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="171.55" cy="185.32" r="4.5" fill="#287457" stroke="white" stroke-width="1.5"/><circle cx="287" cy="185.32" r="3.3" fill="#5058a4"/><text x="163.55" y="197.32" text-anchor="end" fill="#287457" font-weight="650">85.9M</text><path d="M129.89 159.91H287" stroke="#a45631" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="129.89" cy="159.91" r="4.5" fill="#287457" stroke="white" stroke-width="1.5"/><circle cx="287" cy="159.91" r="3.3" fill="#a45631"/><text x="121.88999999999999" y="171.91" text-anchor="end" fill="#287457" font-weight="650">80.8M</text></svg><figcaption>Each point uses the same 16,384 validation tokens. I estimated where the curves crossed each target by interpolating between consecutive measurements.</figcaption></figure>
+<p>Muon had the lowest average monitoring loss at all 62 checkpoints. The dashed lines in the last 30M tokens show when it matched SGD’s final loss (80.8M tokens) and AdamW’s (85.9M).</p>
+<figure id="lossChart">
+<div class="views" role="group" aria-label="Training range"><button>Full run</button><button>First 20M</button><button>Last 30M</button></div>
+<div id="lossReadout"><span>Tokens<b></b></span><span class="muon">Muon<b></b></span><span class="adam">AdamW<b></b></span><span class="sgd">SGD<b></b></span></div>
+<svg role="img" aria-label="Mean validation loss by training tokens"></svg>
+<input type="range" aria-label="Training checkpoint" min="0" max="61" step="1" value="61">
+<figcaption>Move across the curves or use the slider to read a checkpoint. Each loss averages three runs on the same 16,384 validation tokens. I estimated the two crossings by interpolating between checkpoints.</figcaption>
+</figure>
 <table aria-label="Savings and training time at matched monitoring loss">
 <thead><tr><th>100M target</th><th>Tokens saved</th><th>Model FLOPs saved</th><th>Time to target</th></tr></thead>
 <tbody>
@@ -749,7 +761,7 @@ function renderExtremes(){
   $('coords'+row).textContent='('+v.map(z=>num(z,3)).join(', ')+')'
   for(const j of [1,2,3]){
    const magnitude=len(mv(models[j].A,v))
-   $('value'+row+j).textContent=magnitude.toFixed(3)
+   $('value'+row+j).textContent=num(magnitude,3)+'×'
    $('fill'+row+j).style.width=Math.min(100,100*magnitude/limit)+'%'
   }
  })
@@ -1423,5 +1435,79 @@ for(const [name,role] of Object.entries({sgd:'sgd',adam:'adam',muon:'muon',gradi
 for(const el of document.querySelectorAll('.tex,.inlineMath')){
  katex.render(el.textContent,el,{displayMode:el.classList.contains('tex'),macros})
 }
+</script>
+<script>
+;(()=>{
+ const rows=[[1.6384, 6.26371034, 6.3663125, 6.69555124], [3.2768, 5.59624545, 5.72951539, 5.79589764], [4.9152, 5.3184015, 5.46482786, 5.51847537], [6.5536, 5.10586913, 5.25743262, 5.33929634], [8.192, 4.95623334, 5.10522302, 5.21220541], [9.8304, 4.80930201, 4.99432898, 5.08310127], [11.4688, 4.68429883, 4.90499655, 4.98561033], [13.1072, 4.57267062, 4.80738004, 4.88077275], [14.7456, 4.51150846, 4.73390452, 4.81231546], [16.384, 4.45964845, 4.66350842, 4.75189527], [18.0224, 4.42163801, 4.59740655, 4.69305293], [19.6608, 4.37845548, 4.53398752, 4.63350455], [21.2992, 4.35174195, 4.49142281, 4.58144474], [22.9376, 4.316233, 4.44721794, 4.52427705], [24.576, 4.30918296, 4.40629244, 4.48228327], [26.2144, 4.2756923, 4.38399474, 4.44750881], [27.8528, 4.2550861, 4.34883722, 4.40286271], [29.4912, 4.23042631, 4.32092206, 4.36812894], [31.1296, 4.20629279, 4.28570048, 4.34897137], [32.768, 4.19770304, 4.27342145, 4.32280016], [34.4064, 4.19353946, 4.25479968, 4.30519279], [36.0448, 4.17518266, 4.23394156, 4.28999726], [37.6832, 4.16703701, 4.2139953, 4.27610572], [39.3216, 4.15307601, 4.20393372, 4.26133585], [40.96, 4.13142808, 4.17741776, 4.22425397], [42.5984, 4.1037151, 4.15186056, 4.20665709], [44.2368, 4.10163832, 4.14814409, 4.19949023], [45.8752, 4.08952443, 4.13004827, 4.17719173], [47.5136, 4.07168484, 4.10971165, 4.15761852], [49.152, 4.06124655, 4.10125224, 4.15548309], [50.7904, 4.04373074, 4.08450603, 4.13403241], [52.4288, 4.03585434, 4.06736803, 4.11951272], [54.0672, 4.01220783, 4.04782502, 4.09851154], [55.7056, 4.01540534, 4.04718765, 4.10224708], [57.344, 3.99869823, 4.03236675, 4.08616368], [58.9824, 3.98518022, 4.01797311, 4.06786903], [60.6208, 3.96318944, 4.00176128, 4.05542533], [62.2592, 3.94738619, 3.97949346, 4.03042714], [63.8976, 3.93230359, 3.9706018, 4.02659941], [65.536, 3.92103624, 3.95558882, 4.01009925], [67.1744, 3.917811, 3.9495496, 4.00530966], [68.8128, 3.89070988, 3.92386278, 3.97145526], [70.4512, 3.87921953, 3.91205009, 3.96422402], [72.0896, 3.87155541, 3.91275096, 3.95746978], [73.728, 3.86145449, 3.90100217, 3.95418636], [75.3664, 3.84830753, 3.88772225, 3.93634232], [77.0048, 3.83561746, 3.87692968, 3.92182485], [78.6432, 3.82457097, 3.86755157, 3.91012136], [80.2816, 3.81240892, 3.85978214, 3.90573645], [81.92, 3.79681683, 3.84460076, 3.88521059], [83.5584, 3.78755943, 3.8341066, 3.87522292], [85.1968, 3.77993615, 3.83356841, 3.8696665], [86.8352, 3.76446931, 3.81870151, 3.85211404], [88.4736, 3.75475423, 3.81234972, 3.84184146], [90.112, 3.74628305, 3.80311362, 3.8362422], [91.7504, 3.73955663, 3.79564063, 3.82644963], [93.3888, 3.73375638, 3.79111632, 3.82249657], [95.0272, 3.72781889, 3.78500064, 3.81681927], [96.6656, 3.72220564, 3.77938573, 3.80968809], [98.304, 3.71908108, 3.77803675, 3.81046907], [99.9424, 3.71529063, 3.77690736, 3.81088678], [100.007936, 3.71449248, 3.77360932, 3.80781539]]
+ const root=document.getElementById('lossChart'), plot=root.querySelector('svg'), slider=root.querySelector('input')
+ const buttons=root.querySelectorAll('button'), values=root.querySelectorAll('b')
+ const colors=['#287457','#5058a4','#a45631'],names=['Muon','AdamW','SGD']
+ const views=[
+  {lo:0,hi:100,stride:20,bottom:3.5,top:7,step:.5},
+  {lo:0,hi:20,stride:5,bottom:4,top:7,step:.5},
+  {lo:70,hi:100,stride:5,bottom:3.7,top:3.98,step:.05}
+ ]
+ let mode=2,index=61,first,last,width,left,right,X,Y
+ function draw(){
+  const {lo,hi,stride,bottom,top,step}=views[mode]
+  first=rows.findIndex(r=>r[0]>=lo)
+  last=hi===100?rows.length-1:rows.findIndex(r=>r[0]>hi)-1
+  slider.min=first;slider.max=last
+  width=Math.max(300,root.clientWidth)
+  const compact=width<510,base=compact?220:270
+  left=compact?40:49;right=width-(compact?56:76)
+  X=v=>left+(right-left)*(v-lo)/((hi===100?rows.at(-1)[0]:hi)-lo)
+  Y=v=>base-(base-36)*(v-bottom)/(top-bottom)
+  plot.setAttribute('viewBox','0 0 '+width+' '+(base+51))
+  plot.setAttribute('aria-label',buttons[mode].textContent+' · mean monitoring loss for Muon, AdamW and SGD')
+  plot.style.fontSize=compact?'11px':'13px'
+  const label=(x,y,t,anchor='start',c='#6a655e',weight=400)=>'<text x="'+x+'" y="'+y+'" fill="'+c+'" font-weight="'+weight+'" text-anchor="'+anchor+'">'+t+'</text>'
+  let svg=label(10,19,'Monitoring loss · lower is better')
+  for(let y=bottom;y<=top+.00001;y+=step)svg+=label(left-7,Y(y)+4,y.toFixed(mode===2?2:1),'end')+'<path d="M'+left+' '+Y(y)+'H'+right+'" stroke="#e5e0d7"/>'
+  for(let t=lo;t<=hi;t+=compact&&mode===2?10:stride)svg+=label(X(t),base+18,t,'middle')
+  svg+=label((left+right)/2,base+41,'Training tokens (millions)','middle')
+  colors.forEach((color,i)=>{
+   const points=rows.slice(first,last+1).map(r=>X(r[0])+','+Y(r[i+1])).join(' ')
+   svg+='<polyline fill="none" stroke="'+color+'" stroke-width="2.4" stroke-linejoin="round" points="'+points+'"/>'
+   const y=Y(rows[last][i+1]),ty=mode===2?y:Y(rows[last][2])+(1-i)*19
+   svg+='<path d="M'+X(rows[last][0])+' '+y+'L'+(right+6)+' '+ty+'" stroke="'+color+'"/>'+label(right+9,ty+4,names[i],'start',color,600)
+  })
+  if(mode===2)for(const j of [2,3]){
+   const target=rows[last][j],k=rows.findIndex(r=>r[1]<=target),a=rows[k-1],b=rows[k]
+   const hit=a[0]+(b[0]-a[0])*(target-a[1])/(b[1]-a[1]),x=X(hit),y=Y(target)
+   svg+='<path d="M'+x+' '+y+'H'+right+'" stroke="'+colors[j-1]+'" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="'+x+'" cy="'+y+'" r="4" fill="'+colors[0]+'" stroke="white"/>'+label(x-6,y+13,hit.toFixed(1)+'M','end',colors[0],650)
+  }
+  plot.innerHTML=svg+'<g id="lossCursor"><path d="M0 34V'+base+'" stroke="#8d867c" stroke-dasharray="3 4"/>'+colors.map(c=>'<circle r="4" fill="'+c+'" stroke="white"/>').join('')+'</g>'
+  select(index)
+ }
+ function select(i){
+  index=Math.max(first,Math.min(last,i))
+  const r=rows[index],cursor=plot.lastElementChild
+  cursor.setAttribute('transform','translate('+X(r[0])+' 0)')
+  values.forEach((v,k)=>{
+   v.textContent=k?r[k].toFixed(5):Number(r[0].toFixed(3))+'M'
+   if(k)cursor.children[k].setAttribute('cy',Y(r[k]))
+  })
+  slider.value=index
+  slider.style.setProperty('--fill',100*(index-first)/(last-first)+'%')
+  slider.setAttribute('aria-valuetext',values[0].textContent+' tokens, '+names.map((n,k)=>n+' '+values[k+1].textContent).join(', '))
+ }
+ function change(i){
+  mode=i;index=i===0?0:rows.length-1
+  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+  draw()
+ }
+ buttons.forEach((b,i)=>b.onclick=()=>change(i))
+ slider.oninput=()=>select(+slider.value)
+ function inspect(e){
+  const bounds=plot.getBoundingClientRect(),x=(e.clientX-bounds.left)*width/bounds.width
+  let closest=first
+  for(let k=first+1;k<=last;k++)if(Math.abs(X(rows[k][0])-x)<Math.abs(X(rows[closest][0])-x))closest=k
+  select(closest)
+ }
+ plot.onpointerdown=plot.onpointermove=inspect
+ change(2)
+ new ResizeObserver(()=>{if(width!==Math.max(300,root.clientWidth))draw()}).observe(root)
+})()
 </script>
 </html>
